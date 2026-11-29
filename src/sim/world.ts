@@ -340,7 +340,8 @@ export class World {
     for (const q of this.players) lead = Math.max(lead, q.followerCount);
     const ratio = lead > 0 ? p.followerCount / lead : 1;
     const min = CONFIG.recruit.underdogTimeFactorMin;
-    return CONFIG.recruit.timeSec * (min + (1 - min) * clamp(ratio, 0, 1));
+    const size = 1 + Math.min(CONFIG.recruit.sizePenaltyMax, p.followerCount * CONFIG.recruit.sizePenaltyPer);
+    return CONFIG.recruit.timeSec * (min + (1 - min) * clamp(ratio, 0, 1)) * size;
   }
 
   getRanking(): RankEntry[] {

@@ -82,10 +82,10 @@ interface Weights {
 }
 
 export const PERSONALITY_WEIGHTS: Record<PersonalityKind, Weights> = {
-  aggressive: { recruit: 0.85, fight: 1.6, hack: 0.8, capture: 0.6, defend: 0.5, event: 0.9, caution: 0.6 },
+  aggressive: { recruit: 1.0, fight: 1.5, hack: 0.8, capture: 0.6, defend: 0.5, event: 0.9, caution: 0.6 },
   opportunist: { recruit: 1.0, fight: 1.1, hack: 1.1, capture: 0.7, defend: 0.5, event: 1.2, caution: 1.0 },
-  expansionist: { recruit: 1.5, fight: 0.6, hack: 0.8, capture: 1.1, defend: 0.6, event: 1.0, caution: 1.15 },
-  defender: { recruit: 0.95, fight: 0.8, hack: 0.7, capture: 1.5, defend: 1.7, event: 0.8, caution: 1.2 },
+  expansionist: { recruit: 1.3, fight: 0.7, hack: 0.8, capture: 1.1, defend: 0.6, event: 1.0, caution: 1.15 },
+  defender: { recruit: 1.1, fight: 0.85, hack: 0.7, capture: 1.5, defend: 1.7, event: 0.8, caution: 1.2 },
   hacker: { recruit: 0.95, fight: 0.7, hack: 1.8, capture: 0.7, defend: 0.6, event: 1.0, caution: 1.0 },
 };
 
@@ -318,7 +318,7 @@ function think(w: World, p: Player, c: Unit, m: AIMemory): void {
     const d = dist(qc.x, qc.y);
     if (d > 750) continue;
     const ratio = myPower / Math.max(1, combatPower(w, q));
-    if (ratio < (p.personality === 'aggressive' ? 0.7 : 0.95)) continue;
+    if (ratio < (p.personality === 'aggressive' ? 0.85 : 1.0)) continue;
     const weak = p.personality === 'opportunist' ? 1 + (1 - qc.hp / qc.maxHp) * 1.5 : 1;
     const bounty = q.bounty ? 1.6 : 1;
     goals.push({ kind: 'fight', x: qc.x, y: qc.y, targetId: qc.id, score: (W.fight * Math.min(2, ratio) * weak * bounty * hpFrac * 1.4) / (1 + d / 450) });

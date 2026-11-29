@@ -1,60 +1,55 @@
 # BOT INVASION
 
-**Connect. Infect. Conquer.** Jeu mobile casual en temps réel : vous commencez seul, connectez les robots neutres, convertissez les réseaux ennemis et terminez avec la plus grande armée de robots en 3 minutes.
+**Connect. Hack. Fight. Dominate.** Jeu mobile d'action-stratégie en vue de dessus : un petit robot commandant explore une ville futuriste, recrute une armée, tire, **hacke** les robots ennemis pour les voler, capture des bâtiments, évolue en seigneur de guerre mécanique et domine la ville en 5 minutes.
 
-> **Statut : prototype Sprint 1 (+ cœur du Sprint 2), mode LOCAL.**
-> Les adversaires sont des IA qui tournent dans votre navigateur. Le multijoueur en ligne (serveur autoritaire) est planifié au Sprint 3 et n'est **pas** encore implémenté. Voir [PROGRESS.md](PROGRESS.md).
+> **Statut : Jalon 2 (2A → 2E) — mode LOCAL.** 4 commandants IA tournent dans votre navigateur avec exactement les mêmes règles que vous. Le multijoueur en ligne (serveur autoritaire) est le **jalon 3** et n'est **pas** implémenté. Voir [PROGRESS.md](PROGRESS.md).
 
 ## Jouer
 
-- **Le plus simple** : ouvrir `dist/index.html` (fichier unique autonome, ~105 Ko, aucune dépendance réseau) dans Chrome, Safari, Edge ou Firefox, sur ordinateur ou téléphone.
-- **Mobile sur le même Wi-Fi** : `npm run dev`, puis ouvrir `http://<IP-de-votre-PC>:5173/` sur le téléphone.
+- Ouvrir `dist/index.html` (fichier unique autonome, ~178 Ko) dans Chrome, Safari, Edge ou Firefox. **Sur téléphone : en paysage.**
+- Téléphone sur le même Wi-Fi : `npm run dev`, puis `http://<IP-du-PC>:5173/`.
 
-### Contrôles
-
-| Action | Mobile | Ordinateur |
+| Action | Mobile (paysage) | Ordinateur |
 |---|---|---|
-| Se déplacer | Glisser n'importe où (joystick flottant) | ZQSD / WASD / flèches, ou clic maintenu vers la direction |
+| Se déplacer | Stick gauche (n'importe où sur la moitié gauche) | WASD / ZQSD / flèches (touches physiques) |
+| Viser + tirer | Stick droit : tir automatique au-delà du seuil | Souris pour viser, clic gauche pour tirer |
+| HACK | Bouton ⌁ | Clic droit, Q (A en AZERTY) ou F |
 | Bouclier | Bouton ⬡ | Espace |
-| Turbo | Bouton » | Maj ou E |
-| Pause | Bouton ‖ | Échap ou P |
+| Dash | Bouton » | Maj |
+| Pause | ‖ | Échap / P |
+
+Réglages : volume, vibrations, effets réduits, couleurs daltoniens, **inversion des sticks (gaucher)**, **seuil de tir auto**, FR/EN.
 
 ### Règles en 30 secondes
+1. Touchez les **robots gris** : ils rejoignent votre armée.
+2. **Tirez** pour détruire les robots ennemis ; **hackez**-les pour les voler (plus efficace sur une cible abîmée).
+3. Plus votre armée grandit, plus votre commandant **évolue** (8 paliers : SCOUT → OMEGA).
+4. **Capturez** usines (robots gratuits), centrales (énergie) et ateliers (réparation).
+5. Jouez les **événements chronométrés** (largage, robot doré, casse de données…).
+6. À la fin, la plus grande armée active gagne.
 
-1. Approchez les **robots gris** : ils rejoignent votre réseau.
-2. Touchez un **robot ennemi** avec votre cœur : il passe de votre côté (coûte de l'énergie ⚡).
-3. Plus gros de 3 robots qu'un rival ? Touchez son **cœur** pour le crasher : tout son réseau se disperse.
-4. **Bouclier** = tout votre réseau est protégé 2,5 s.
-5. Au bout de 3 minutes, le plus grand réseau gagne.
-
-### Paramètres d'URL (développement / tests)
-
-`?seed=123` partie reproductible · `?duration=60` durée en secondes · `?autoplay=1` l'IA joue à votre place · `?debug=1` FPS + vérification d'invariants · `?skipintro=1` · `?lang=fr|en`
+### Paramètres d'URL (développement / QA)
+`?seed=123` · `?duration=60` · `?players=2..8` · `?autoplay=1` (l'IA joue pour vous) · `?debug=1` (FPS, coût simulation, invariants) · `?debug=1&scenario=hack|evolve|capture|event|stress` · `?skipintro=1` · `?lang=fr|en`
 
 ## Développement
-
-Prérequis : Node.js ≥ 20.
-
 ```bash
-npm install         # typescript, tsx, esbuild, playwright
-npm run typecheck   # TypeScript strict
-npm test            # 29 tests unitaires + intégration (node:test via tsx)
-npm run build       # → dist/index.html (fichier unique)
-npm run e2e         # tests navigateur Playwright (mobile tactile, clavier, paysage)
-npm run dev         # serveur local + rebuild auto
+npm install        # typescript, tsx, esbuild, playwright
+npm run typecheck  # TypeScript strict
+npm test           # 38 tests node:test (règles, nav, IA, déterminisme, stress)
+npm run build      # → dist/index.html
+npm run e2e        # 33 vérifications navigateur + captures dans artifacts/
+npm run dev        # serveur local avec rebuild auto
 ```
 
 ## Structure
-
 ```
-src/shared/   config (TOUT l'équilibrage), RNG seedé, types, maths
-src/sim/      simulation autoritaire pure (aucun DOM) : world, arène, topologie réseau, grille spatiale
-src/ai/       IA adversaires (produisent les mêmes inputs qu'un humain)
-src/client/   rendu Canvas 2D, contrôles, HUD, écrans, sons procéduraux
-tests/        tests de règles, de matchs complets, de déterminisme
-scripts/      build single-file, test e2e Playwright
+src/shared/   CONFIG (tout l'équilibrage), RNG seedé, types, géométrie
+src/sim/      simulation autoritaire pure : world, map, collision, nav, formation,
+              combat, hacking, buildings, events, snapshot
+src/ai/       commandants IA (utilitaire, 5 personnalités)
+src/client/   rendu Canvas 2D (ville pseudo-3D, sprites, FX), twin-stick, HUD, écrans, sons
+tests/        node:test        scripts/  build single-file + e2e Playwright
 ```
+Docs : [GAME_DESIGN](GAME_DESIGN.md) · [ARCHITECTURE](ARCHITECTURE.md) · [BALANCING](BALANCING.md) · [ROADMAP](ROADMAP.md) · [PROGRESS](PROGRESS.md) · [Plan du jalon 2](docs/PLAN_M2.md)
 
-Documentation : [GAME_DESIGN](GAME_DESIGN.md) · [ARCHITECTURE](ARCHITECTURE.md) · [BALANCING](BALANCING.md) · [ROADMAP](ROADMAP.md) · [PROGRESS](PROGRESS.md)
-
-Toutes les mécaniques d'« infection » et de « virus » sont des systèmes de jeu fictifs, sans aucune fonctionnalité de cybersécurité réelle.
+Toutes les mécaniques de hack, virus, EMP et attaques réseau sont des systèmes de jeu fictifs, sans aucune fonctionnalité de cybersécurité réelle. Univers, carte, personnages et noms sont originaux.

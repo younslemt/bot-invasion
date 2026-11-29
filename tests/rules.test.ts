@@ -87,7 +87,7 @@ test('shooting deals real damage and destroys enemy robots', () => {
   steps(w, 6);
   assert.ok(target.hp < target.maxHp, 'damaged');
   steps(w, 60);
-  assert.equal(target.active, false, 'destroyed');
+  assert.ok(!target.active || target.role === 'neutral', 'destroyed (or salvaged as a neutral wreck)');
   assert.equal(b!.followerCount, 0);
   assert.equal(a!.stats.destroyed, 1);
   assert.equal(b!.stats.lost, 1);
@@ -189,9 +189,9 @@ test('commander destruction: half the army scatters, respawn with spawn shield',
   const c = w.core(b);
   damageUnit(w, c, 10_000, 0);
   assert.equal(b.alive, false);
-  assert.equal(b.followerCount, 5);
+  assert.equal(b.followerCount, 10 - Math.floor(10 * CONFIG.commander.deathLossFraction));
   assert.equal(a.stats.kills, 1);
-  assert.ok(w.units.filter((u) => u.role === 'neutral').length === 5);
+  assert.equal(w.units.filter((u) => u.role === "neutral").length, Math.floor(10 * CONFIG.commander.deathLossFraction));
   steps(w, secToTicks(CONFIG.commander.respawnSec) + 1);
   assert.equal(b.alive, true);
   assert.ok(w.isShielded(b));

@@ -214,11 +214,18 @@ export function damageUnit(w: World, t: Unit, amount: number, by: number): boole
 export function destroyFollower(w: World, u: Unit, by: number): void {
   const p = w.players[u.owner]!;
   w.removeFollower(p, u);
-  u.role = 'dead';
-  u.active = false;
   p.stats.lost++;
   if (by >= 0) w.players[by]!.stats.destroyed++;
   w.events.push({ t: 'destroyed', unit: u.id, cls: u.cls, owner: p.id, by, x: u.x, y: u.y });
+  const cfg = CONFIG.units;
+  if (u.cls !== 'golden' && w.rng.chance(cfg.salvageChance)) {
+    // Salvage: the wreck reboots as a dazed neutral that anyone nearby can recruit.
+    u.hp = Math.max(1, u.maxHp * cfg.salvageHpFrac);
+    w.makeNeutral(u, secToTicks(cfg.salvageStunSec), u.vx * 0.2, u.vy * 0.2);
+    return;
+  }
+  u.role = 'dead';
+  u.active = false;
 }
 
 /** Commander destroyed: part of the army scatters as neutrals, respawn after a delay. */

@@ -149,14 +149,17 @@ export class Renderer {
     this.clamp(world);
   }
 
+  /** Camera bounds: the city fills the screen, but a commander in a corner never hides under the HUD. */
   private clamp(world: World): void {
-    const m = 40 / this.zoom;
+    const mx = 190 / this.zoom;
+    const mt = 110 / this.zoom;
+    const mb = 150 / this.zoom;
     const hw = this.w / 2 / this.zoom;
     const hh = this.h / 2 / this.zoom;
     const W = world.map.width;
     const H = world.map.height;
-    this.camX = hw * 2 >= W ? W / 2 : Math.max(hw - m, Math.min(W - hw + m, this.camX));
-    this.camY = hh * 2 >= H ? H / 2 : Math.max(hh - m, Math.min(H - hh + m, this.camY));
+    this.camX = hw * 2 >= W ? W / 2 : Math.max(hw - mx, Math.min(W - hw + mx, this.camX));
+    this.camY = hh * 2 >= H ? H / 2 : Math.max(hh - mt, Math.min(H - hh + mb, this.camY));
   }
 
   snapCamera(world: World): void {
@@ -202,6 +205,12 @@ export class Renderer {
     const inView = (x: number, y: number, pad = 0): boolean => x > view.x0 - pad && x < view.x1 + pad && y > view.y0 - pad && y < view.y1 + pad;
 
     city.drawGround(ctx, view.x0, view.y0, view.x1, view.y1);
+    // City limits: energy fence.
+    ctx.strokeStyle = 'rgba(255,79,216,0.55)';
+    ctx.lineWidth = 6;
+    ctx.setLineDash([24, 14]);
+    ctx.strokeRect(-3, -3, world.map.width + 6, world.map.height + 6);
+    ctx.setLineDash([]);
     fx.drawDecals(ctx);
 
     // ---- energy pads

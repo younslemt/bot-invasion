@@ -280,6 +280,7 @@ export class App {
       hud: this.hud,
       sfx: this.sfx,
       debug: this.params.get('debug') === '1',
+      scenario: this.params.get('scenario'),
       onEnd: (r) => this.showResults(r),
       onPauseRequest: () => (this.session?.paused ? this.closePause() : this.openPause()),
     });

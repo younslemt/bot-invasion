@@ -15,6 +15,7 @@ import type { Renderer } from './render/renderer.ts';
 import type { Settings } from './storage.ts';
 import { t, type StringKey } from './strings.ts';
 import type { Hud } from './ui/hud.ts';
+import { applyScenario } from './scenarios.ts';
 
 export const AI_ROSTER: { name: string; personality: PersonalityKind }[] = [
   { name: 'RAZOR', personality: 'aggressive' },
@@ -49,6 +50,7 @@ export interface SessionOptions {
   hud: Hud | null;
   sfx: Sfx | null;
   debug: boolean;
+  scenario?: string | null;
   onEnd?: (r: MatchResult) => void;
   onPauseRequest?: () => void;
 }
@@ -68,12 +70,14 @@ export class GameSession {
   fps = 60;
   private frameMsAvg = 16;
   simMsAvg = 0;
+  private shotsFired = 0;
   private readonly localId = 0;
 
   constructor(private readonly o: SessionOptions) {
     const players: PlayerSetup[] = [{ name: o.demo ? 'ECHO' : o.playerName, isAI: o.demo || o.autoplay, personality: 'opportunist' }];
     for (let i = 1; i < o.players; i++) players.push({ name: AI_ROSTER[(i - 1) % AI_ROSTER.length]!.name, isAI: true, personality: AI_ROSTER[(i - 1) % AI_ROSTER.length]!.personality });
     this.world = new World({ seed: o.seed, players, durationSec: o.durationSec, countdownSec: o.demo ? 0 : undefined });
+    if (o.debug && o.scenario) applyScenario(this.world, o.scenario);
     this.fx.reduced = o.settings.reducedFx;
     o.renderer.setOptions({ reducedFx: o.settings.reducedFx, colorblind: o.settings.colorblind, localId: this.localId, demo: o.demo, youLabel: t('you') });
     o.renderer.snapCamera(this.world);
@@ -171,6 +175,10 @@ export class GameSession {
         this.o.onEnd?.(this.result());
       }
     }
+    if (this.o.demo) {
+      this.raf = requestAnimationFrame(this.frame);
+      return;
+    }
     (window as unknown as { __BOT?: unknown }).__BOT = {
       fps: this.fps,
       sim: this.simMsAvg,
@@ -227,6 +235,10 @@ export class GameSession {
       buildingsOwned: w.buildings.filter((b) => b.owner === p.id).length,
       event: w.arenaEvent ? { type: w.arenaEvent.type, phase: w.arenaEvent.phase } : null,
       energy: p.energy,
+      pos: [c.x, c.y],
+      aim: p.aimAngle,
+      shotsFired: this.shotsFired,
+      weapon: p.weaponOverride,
     };
   }
 
@@ -292,9 +304,11 @@ export class GameSession {
         }
         case 'shot': {
           const vis = this.near(e.x, e.y);
+          if (e.player === me && e.unit === w.players[me]!.coreId && !vis) this.shotsFired++;
           if (!vis) break;
           const heavy = e.weapon === 'heavy';
           fx.flash(e.x, e.y, e.angle, e.weapon === 'emp' ? '#7FDBFF' : heavy ? '#FFB23E' : r.color(e.player), heavy ? 1.6 : e.weapon === 'unit' ? 0.6 : 1);
+          if (e.player === me && e.unit === w.players[me]!.coreId) this.shotsFired++;
           if (e.player === me) {
             sfx?.play(heavy ? 'shootHeavy' : e.weapon === 'emp' ? 'shootEmp' : 'shoot');
             if (heavy) fx.addShake(2);

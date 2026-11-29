@@ -1,0 +1,150 @@
+{
+  "checks": [
+    {
+      "ok": true,
+      "msg": "splash screen"
+    },
+    {
+      "ok": true,
+      "msg": "menu with PLAY"
+    },
+    {
+      "ok": true,
+      "msg": "matchmaking (local mode badge)"
+    },
+    {
+      "ok": true,
+      "msg": "HUD in match"
+    },
+    {
+      "ok": true,
+      "msg": "left stick moves the commander east (dx=408)"
+    },
+    {
+      "ok": true,
+      "msg": "right stick aims north independently (aim=-1.57)"
+    },
+    {
+      "ok": true,
+      "msg": "auto-fire while aiming and moving (7 shots)"
+    },
+    {
+      "ok": true,
+      "msg": "state invariants hold"
+    },
+    {
+      "ok": true,
+      "msg": "no runtime errors ()"
+    },
+    {
+      "ok": true,
+      "msg": "HACK button starts a visible hack"
+    },
+    {
+      "ok": true,
+      "msg": "enemy robot stolen (stolen=1)"
+    },
+    {
+      "ok": true,
+      "msg": "no runtime errors (hack)"
+    },
+    {
+      "ok": true,
+      "msg": "commander evolves to COMMANDER at 10 robots (tier index 2)"
+    },
+    {
+      "ok": true,
+      "msg": "HUD shows the new tier (T3 COMMANDER)"
+    },
+    {
+      "ok": true,
+      "msg": "no runtime errors (evolution)"
+    },
+    {
+      "ok": true,
+      "msg": "factory captured by standing in its zone (1)"
+    },
+    {
+      "ok": true,
+      "msg": "no runtime errors (capture)"
+    },
+    {
+      "ok": true,
+      "msg": "event countdown visible and decreasing (dans 6s → dans 4s)"
+    },
+    {
+      "ok": true,
+      "msg": "supply drop collected → special weapon (heavy)"
+    },
+    {
+      "ok": true,
+      "msg": "no runtime errors (event)"
+    },
+    {
+      "ok": true,
+      "msg": "keyboard movement recruits neutrals (6)"
+    },
+    {
+      "ok": true,
+      "msg": "mouse aim + left click fires (3 shots)"
+    },
+    {
+      "ok": true,
+      "msg": "mouse aims up-right (aim=-0.34)"
+    },
+    {
+      "ok": true,
+      "msg": "Esc pauses"
+    },
+    {
+      "ok": true,
+      "msg": "simulation frozen in pause"
+    },
+    {
+      "ok": true,
+      "msg": "no runtime errors (desktop)"
+    },
+    {
+      "ok": true,
+      "msg": "match completes → results with final ranking"
+    },
+    {
+      "ok": true,
+      "msg": "results show 8 statistics (8)"
+    },
+    {
+      "ok": true,
+      "msg": "collection: 12 class cards + 8 tier cards"
+    },
+    {
+      "ok": true,
+      "msg": "no runtime errors (full match)"
+    },
+    {
+      "ok": true,
+      "msg": "portrait: rotate-to-landscape prompt"
+    },
+    {
+      "ok": true,
+      "msg": "portrait: can continue anyway"
+    }
+  ],
+  "perf": {
+    "normal": {
+      "fps": 58.7,
+      "minFps": 51.1,
+      "simMs": 1.08,
+      "units": 152,
+      "projectiles": 7,
+      "quality": 0
+    },
+    "stress": {
+      "fps": 48.4,
+      "minFps": 25.4,
+      "simMs": 1.1,
+      "units": 282,
+      "projectiles": 16,
+      "quality": 2
+    }
+  }
+}

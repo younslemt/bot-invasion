@@ -76,7 +76,7 @@ export const CONFIG = {
     respawnSec: 4,
     spawnShieldSec: 3,
     /** Share of followers that scatter as neutrals when the commander is destroyed. */
-    deathLossFraction: 0.5,
+    deathLossFraction: 0.4,
     scatterStunSec: 1.2,
     scatterSpeed: 220,
     hackingSpeedMult: 0.55,
@@ -143,6 +143,10 @@ export const CONFIG = {
     /** Followers further than this from their commander for too long are regrouped. */
     regroupDist: 520,
     regroupAfterSec: 6,
+    /** Chance that a destroyed robot is salvageable (drops as a dazed neutral instead of scrap). */
+    salvageChance: 0.35,
+    salvageHpFrac: 0.5,
+    salvageStunSec: 1.5,
   },
 
   guardian: { auraRadius: 95, dmgReductionPer: 0.15, dmgReductionMax: 0.45, hackResistPer: 0.3, hackResistMax: 0.9 },
@@ -154,6 +158,9 @@ export const CONFIG = {
     timeSec: 0.35,
     /** Smallest army connects up to this factor faster. */
     underdogTimeFactorMin: 0.55,
+    /** Large armies recruit a little slower (diminishing returns). */
+    sizePenaltyPer: 0.006,
+    sizePenaltyMax: 0.8,
   },
 
   hack: {
@@ -164,7 +171,9 @@ export const CONFIG = {
     baseTimeSec: 1.0,
     /** Damaged targets are easier: time *= minHpFactor + (1-minHpFactor)*hpFraction. */
     minHpFactor: 0.45,
-    networkStrengthPer: 0.004,
+    /** Local network strength: defender robots around the target make it harder (edges are weak points). */
+    networkRadius: 110,
+    networkStrengthPer: 0.035,
     networkStrengthMax: 0.35,
     stunnedTargetMult: 0.6,
     /** Progress lost per point of damage taken by the hacking commander, relative to max HP. */

@@ -93,7 +93,11 @@ export function hackTimeSec(w: World, p: Player, t: Unit): number {
     if (u !== t && u.owner === owner.id && u.cls === 'guardian' && u.active) guards++;
   });
   const resist = Math.min(CONFIG.guardian.hackResistMax, guards * CONFIG.guardian.hackResistPer);
-  const network = Math.min(h.networkStrengthMax, owner.followerCount * h.networkStrengthPer);
+  let near = 0;
+  w.grid.query(t.x, t.y, h.networkRadius, (u) => {
+    if (u !== t && u.owner === owner.id && u.active) near++;
+  });
+  const network = Math.min(h.networkStrengthMax, near * h.networkStrengthPer);
   const hpFactor = h.minHpFactor + (1 - h.minHpFactor) * Math.max(0, t.hp / t.maxHp);
   const stunned = w.isStunned(t) ? h.stunnedTargetMult : 1;
   return (h.baseTimeSec * CONFIG.classes[t.cls].hackMult * hpFactor * (1 + resist) * (1 + network) * stunned) / power;

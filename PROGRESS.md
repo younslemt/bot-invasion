@@ -1,45 +1,50 @@
-# PROGRESS — état réel (29 novembre 2026)
+# PROGRESS — état réel (29 novembre 2026, jalon 2)
 
-Légende : **Implémenté** = code présent · **Testé** = couvert par un test automatisé qui passe · **Simulé** = fonctionne localement à la place du vrai système · **Planifié** · **Bloqué**.
+Légende : **Implémenté** · **Testé** (test automatisé qui passe) · **Simulé** (remplace localement le vrai système) · **Planifié** · **Bloqué**.
 
-## Résultats d'exécution (cette session)
-- `npm run typecheck` : ✅ 0 erreur (TypeScript strict).
-- `npm test` : ✅ **29/29** tests passent (règles, matchs complets sur 6 seeds, déterminisme, 8 joueurs, comeback).
-- `npm run build` : ✅ `dist/index.html` autonome, 104,7 Ko.
-- `npm run e2e` (Chromium headless, Playwright) : ✅ **20/20** vérifications — mobile 390×844 au tactile réel, ordinateur au clavier, paysage 844×390 en autoplay jusqu'à l'écran de résultats ; 0 erreur JS.
-- Coût de simulation mesuré : ~0,08 ms/tick (30 ticks/s) → négligeable.
-- FPS : 60 en headless mobile, 44–49 en headless desktop (rendu **logiciel** sans GPU). **Aucune mesure sur un vrai téléphone n'a été faite** : la cible 60 FPS reste à valider.
-
-## Fonctionnalités
-
-| Fonctionnalité | Statut |
+## Exécutions réelles (cette session)
+| Vérification | Résultat |
 |---|---|
-| Arène « Motherboard Alpha » (puces, pads, sockets, nœuds, symétrie 4 joueurs) | Implémenté |
-| Déplacement joystick flottant / clavier / souris | Implémenté · Testé (e2e) |
-| Recrutement automatique des neutres + barre de progression | Implémenté · Testé |
-| Réseau en formation + lignes d'énergie animées | Implémenté · vérifié visuellement |
-| Conversion d'ennemis (coût, immunité, conversions simultanées) | Implémenté · Testé |
-| Réactions en chaîne plafonnées (énergie, topologie, distance, SHIELD, recharge) | Implémenté · Testé |
-| Crash de cœur + dispersion + réapparition protégée | Implémenté · Testé |
-| Énergie, pads, bouclier, turbo, cooldowns | Implémenté · Testé |
-| 4 types de robots (BOT-01, SPEED, SHIELD, MAGNET) | Implémenté · partiellement testé (SHIELD) |
-| Événements d'arène seedés (migration, surtension, largage rare) | Implémenté · Testé |
-| Mécaniques de comeback + frénésie finale | Implémenté · Testé (respawn) ; effet sur le fun : à valider en playtest |
-| 3 IA à personnalités différentes | Implémenté · Testé (matchs complets) |
-| Minuteur, score, classement live, minimap, indicateurs hors-écran | Implémenté |
-| Écrans : splash, menu (fond animé IA), matchmaking, jeu, pause, résultats, collection, profil, réglages | Implémenté · Testé (e2e) |
-| XP / niveau cosmétique (localStorage) | Implémenté · Testé (e2e) |
-| Sons procéduraux, vibrations, effets réduits, mode daltonien, FR/EN | Implémenté (sons non testés automatiquement) |
-| Validation serveur des inputs (assainissement, vitesse bornée) | Implémenté dans `World.setInput` · Testé — **mais exécuté côté client en mode local** |
-| Substitution IA d'un joueur déconnecté | Implémenté dans la simulation · Testé — branchement réseau planifié |
-| Matchmaking | **Simulé** (écran local qui remplit 3 places IA, clairement étiqueté) |
-| Multijoueur en ligne, salles, synchronisation, reconnexion, rate limiting | **Planifié (Sprint 3)** — non implémenté |
-| Packaging Android/iOS (Capacitor) | Planifié (Sprint 4) |
-| Mesure FPS / batterie sur appareils réels | Planifié — **bloqué** : nécessite des téléphones physiques |
-| Déploiement, analytics, rapports d'erreurs | Planifié (Sprint 5) — nécessite votre accord (hébergement) |
-| Comptes, boutique cosmétique, classements | Planifié (Sprint 6) |
+| `npm run typecheck` (TS strict) | ✅ 0 erreur |
+| `npm test` | ✅ **38/38** (géométrie, ville, navigation, formations, déplacement, visée, dash, tir, murs, tir ami, bouclier, Guardians, soldats/medics/EMP, mort/réapparition, hack, ligne de vue, interférence, difficulté, chaînes, robot doré, évolution + hystérésis, paliers, bâtiments, largage, casse de données, prime, chrono/assaut final, classement, entrées invalides, substitution IA, snapshot, déterminisme, 3 matchs IA de 5 min, 8 joueurs, calendrier d'événements, stress) |
+| `npm run build` | ✅ `dist/index.html` 177,8 Ko, reproductible (esbuild) |
+| `npm run e2e` (Chromium headless) | ✅ **33/33** : multi-touch réel twin-stick (déplacement + visée + tir simultanés), hack au bouton, évolution, capture d'usine, compte à rebours d'événement + ramassage, clavier + souris, pause, match complet → résultats, collection, réglages, portrait |
+| Perf navigateur (844×390 @2x, Chromium **sans GPU**) | Partie normale : **58,7 FPS moyens** (min 51), 152 unités ; stress : **48,4 FPS moyens** (min 25,4) avec 282 unités, la qualité adaptative est descendue au niveau 2 |
+| Perf sur téléphone réel | ⛔ **Non mesurée** (pas d'appareil dans l'environnement). La cible de 60 FPS sur mobile n'est donc **pas** démontrée. |
 
-## Écarts par rapport au cahier des charges
-- **Phaser 3 non utilisé** (pas d'accès réseau pour l'installer dans l'environnement ; Canvas 2D maison, voir ARCHITECTURE.md).
-- **Vitest remplacé par `node:test`** (même raison, équivalent fonctionnel).
-- Sprint 2 largement réalisé en avance, car un jeu où l'on ne peut qu'accumuler des neutres n'est pas fun : la conversion et le bouclier sont le cœur de la tension.
+Captures inspectées : `artifacts/m2-*.png` (menu, matchmaking, twin-stick, hack, évolution, capture, événement, bureau, bataille, stress, résultats, collection, réglages, portrait). Corrections faites après inspection : robots agrandis à l'écran (lisibilité), zoom resserré, bannière d'événement compactée, indicateurs hors-écran décalés, caméra qui ne cache plus le commandant sous les boutons, barre d'énergie lisible.
+
+## Critères d'acceptation (§22)
+| # | Critère | Statut |
+|---|---|---|
+| 1 | Déplacement libre dans toutes les directions | ✅ testé (unitaire + e2e) |
+| 2 | Déplacement et visée indépendants | ✅ testé (unitaire + multi-touch e2e) |
+| 3 | Le tir inflige de vrais dégâts | ✅ testé |
+| 4 | Projectiles arrêtés par les obstacles | ✅ testé |
+| 5 | Ville identifiable | ✅ captures |
+| 6 | Hack et vol délibérés | ✅ testé (unitaire + e2e) |
+| 7 | Classes aux fonctions distinctes | ✅ testé (soldat, medic, guardian, hacker) |
+| 8 | Avantages réels des grandes armées | ✅ testé (PV, armes, escortes, hack, chaîne) |
+| 9 | Évolution visible du commandant | ✅ e2e + capture (8 châssis distincts) |
+| 10 | Minimap fonctionnelle | ✅ (bâtiments possédés, événement, armées, vue) — vérifiée visuellement |
+| 11 | Objectifs chronométrés qui influencent les décisions | ✅ testé ; l'IA s'y rend (11 événements remportés sur 3 matchs) |
+| 12 | Bâtiments à récompense réelle | ✅ testé (usine, centrale, atelier) |
+| 13 | L'IA utilise les mécaniques stratégiques | ✅ testé (tir, hack, capture, production, évolution, événements, bouclier, dash) |
+| 14 | Partie jouable du début à la fin | ✅ e2e |
+| 15 | Multi-touch mobile | ✅ e2e (CDP, 2 points simultanés) — **pas encore essayé sur un vrai téléphone** |
+| 16 | Tests essentiels conservés / migrés | ✅ migrés (déterminisme, invariants, énergie, recharges, entrées, substitution IA, classement…) |
+| 17 | Nouvelles mécaniques testées | ✅ |
+| 18 | Build reproductible | ✅ |
+| 19 | Prêt pour l'autoritatif en ligne | ✅ préparé (inputs validés, snapshot, hash, substitution) — serveur non écrit |
+| 20 | Supérieur au Sprint 1 | ✅ |
+
+## Simulé / planifié / bloqué
+- **Simulé** : matchmaking (écran local qui remplit 4 places IA, étiqueté « mode local ») ; adversaires = IA locales.
+- **Planifié (jalon 3)** : serveur autoritaire, salles, joueurs humains en ligne, synchronisation, reconnexion, limitation de débit, tests multi-clients.
+- **Planifié** : classes Sniper/Bomber/Engineer/Jammer/Heavy (affichées « Bientôt ») ; événements Blackout et Reactor Meltdown ; bâtiments Arsenal, Labo, Tour de communication, Tourelle, Data center.
+- **Bloqué sans votre intervention** : mesures sur téléphones réels ; hébergement d'une bêta (nécessite votre accord).
+
+## Écarts assumés
+- Canvas 2D maison au lieu de Phaser (installation impossible hors ligne ; rendu isolé et remplaçable).
+- node:test au lieu de Vitest.
+- Les jalons 2A à 2D ont été développés dans une même passe intégrée (les systèmes dépendent les uns des autres), puis vérifiés ensemble ; l'historique git le reflète.
