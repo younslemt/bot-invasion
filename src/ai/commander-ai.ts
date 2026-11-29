@@ -1,0 +1,431 @@
+/**
+ * Strategic AI commanders.
+ *
+ * Utility-based: a few times per second each AI scores candidate goals
+ * (recruit, fight, hack, capture, defend, event, retreat, recharge, explore)
+ * using army size and composition, health, energy, nearby threats, relative
+ * combat power, line of sight, remaining time and available objectives,
+ * weighted by personality. Movement uses A* on the nav grid; aiming leads
+ * targets with a small error; firing waits for a reaction delay.
+ *
+ * AIs produce exactly the PlayerInput a human sends: no hidden resources,
+ * no impossible actions. The same module substitutes for disconnected humans.
+ */
+import { CONFIG, secToTicks } from '../shared/config.ts';
+import { clamp, dist2 } from '../shared/math.ts';
+import { Rng } from '../shared/rng.ts';
+import { NEUTRAL, type PersonalityKind, type Player, type PlayerInput, type Unit } from '../shared/types.ts';
+import type { World } from '../sim/world.ts';
+
+type GoalKind = 'recruit' | 'fight' | 'hack' | 'capture' | 'defend' | 'event' | 'retreat' | 'recharge' | 'explore';
+
+interface Goal {
+  kind: GoalKind;
+  x: number;
+  y: number;
+  targetId: number;
+  score: number;
+}
+
+export interface AIMemory {
+  rng: Rng;
+  nextThinkTick: number;
+  goal: Goal;
+  path: { x: number; y: number }[];
+  pathIdx: number;
+  pathFor: { x: number; y: number };
+  nextRepathTick: number;
+  lastX: number;
+  lastY: number;
+  stuckTicks: number;
+  unstickUntil: number;
+  shotTarget: number;
+  seenSince: number;
+  wantHack: boolean;
+  wantShield: boolean;
+  wantDash: boolean;
+  strafe: number;
+  hackAim: number | null;
+}
+
+export function createAIMemory(seed: number): AIMemory {
+  return {
+    rng: new Rng(seed),
+    nextThinkTick: 0,
+    goal: { kind: 'explore', x: CONFIG.world.width / 2, y: CONFIG.world.height / 2, targetId: -1, score: 0 },
+    path: [],
+    pathIdx: 0,
+    pathFor: { x: -1, y: -1 },
+    nextRepathTick: 0,
+    lastX: 0,
+    lastY: 0,
+    stuckTicks: 0,
+    unstickUntil: 0,
+    shotTarget: -1,
+    seenSince: -1,
+    wantHack: false,
+    wantShield: false,
+    wantDash: false,
+    strafe: 1,
+    hackAim: null,
+  };
+}
+
+interface Weights {
+  recruit: number;
+  fight: number;
+  hack: number;
+  capture: number;
+  defend: number;
+  event: number;
+  caution: number;
+}
+
+export const PERSONALITY_WEIGHTS: Record<PersonalityKind, Weights> = {
+  aggressive: { recruit: 0.85, fight: 1.6, hack: 0.8, capture: 0.6, defend: 0.5, event: 0.9, caution: 0.6 },
+  opportunist: { recruit: 1.0, fight: 1.1, hack: 1.1, capture: 0.7, defend: 0.5, event: 1.2, caution: 1.0 },
+  expansionist: { recruit: 1.5, fight: 0.6, hack: 0.8, capture: 1.1, defend: 0.6, event: 1.0, caution: 1.15 },
+  defender: { recruit: 0.95, fight: 0.8, hack: 0.7, capture: 1.5, defend: 1.7, event: 0.8, caution: 1.2 },
+  hacker: { recruit: 0.95, fight: 0.7, hack: 1.8, capture: 0.7, defend: 0.6, event: 1.0, caution: 1.0 },
+};
+
+const IDLE: PlayerInput = { mx: 0, my: 0, ax: 0, ay: 0, fire: false, hack: false, shield: false, dash: false };
+
+/** Rough combat power used for threat assessment. */
+export function combatPower(w: World, p: Player): number {
+  if (!p.alive) return 0;
+  const c = w.core(p);
+  const k = p.classCounts;
+  return 2 + (c.hp / 100) * 2 + p.tier * 1.2 + k.soldier * 0.9 + k.guardian * 0.7 + k.golden * 3 + k.worker * 0.25 + k.medic * 0.4 + k.hacker * 0.3;
+}
+
+export function computeAIInput(w: World, p: Player, m: AIMemory): PlayerInput {
+  if (!p.alive) return IDLE;
+  const c = w.core(p);
+  const out: PlayerInput = { ...IDLE };
+
+  // Stuck detection.
+  if (dist2(c.x, c.y, m.lastX, m.lastY) < 1.5 && Math.hypot(p.input.mx, p.input.my) > 0.5) m.stuckTicks++;
+  else m.stuckTicks = 0;
+  m.lastX = c.x;
+  m.lastY = c.y;
+  if (m.stuckTicks > secToTicks(0.8)) {
+    m.unstickUntil = w.tick + secToTicks(0.6);
+    m.strafe = -m.strafe;
+    m.stuckTicks = 0;
+    m.nextRepathTick = w.tick;
+  }
+
+  if (w.tick >= m.nextThinkTick) {
+    think(w, p, c, m);
+    m.nextThinkTick = w.tick + secToTicks(CONFIG.ai.thinkIntervalSec) + m.rng.int(0, 3);
+  }
+
+  // ---- movement along the path to the goal
+  const g = m.goal;
+  if (g.targetId >= 0) {
+    const t = w.unit(g.targetId);
+    if (t && t.active) {
+      g.x = t.x;
+      g.y = t.y;
+    }
+  }
+  let mx = 0;
+  let my = 0;
+  const gd = Math.sqrt(dist2(c.x, c.y, g.x, g.y));
+  const holdDist = g.kind === 'fight' ? 260 : g.kind === 'hack' ? 150 : g.kind === 'capture' || g.kind === 'defend' || g.kind === 'event' ? 30 : 12;
+  if (gd > holdDist) {
+    if (w.tick >= m.nextRepathTick || dist2(g.x, g.y, m.pathFor.x, m.pathFor.y) > 140 * 140) {
+      m.path = w.nav.findPath(c.x, c.y, g.x, g.y, c.radius);
+      m.pathIdx = 0;
+      m.pathFor = { x: g.x, y: g.y };
+      m.nextRepathTick = w.tick + secToTicks(CONFIG.ai.repathSec) + m.rng.int(0, 8);
+    }
+    while (m.pathIdx < m.path.length - 1) {
+      const wp = m.path[m.pathIdx]!;
+      if (dist2(c.x, c.y, wp.x, wp.y) < 28 * 28) m.pathIdx++;
+      else break;
+    }
+    const wp = m.path[m.pathIdx] ?? { x: g.x, y: g.y };
+    const dx = wp.x - c.x;
+    const dy = wp.y - c.y;
+    const d = Math.hypot(dx, dy) || 1;
+    mx = dx / d;
+    my = dy / d;
+  } else if (g.kind === 'fight') {
+    // Strafe around the opponent at fighting distance.
+    const dx = g.x - c.x;
+    const dy = g.y - c.y;
+    const d = Math.hypot(dx, dy) || 1;
+    mx = (-dy / d) * m.strafe;
+    my = (dx / d) * m.strafe;
+    if (gd < 170) {
+      mx -= dx / d;
+      my -= dy / d;
+    }
+    if (m.rng.chance(0.01)) m.strafe = -m.strafe;
+  } else if (g.kind === 'capture' || g.kind === 'defend' || g.kind === 'event') {
+    // Small patrol inside the zone so the AI isn't a sitting duck.
+    const a = (w.tick / 40 + p.id) % (Math.PI * 2);
+    mx = Math.cos(a) * 0.35;
+    my = Math.sin(a) * 0.35;
+  }
+  if (w.tick < m.unstickUntil) {
+    const a = Math.atan2(my, mx) + (Math.PI / 2) * m.strafe;
+    mx = Math.cos(a);
+    my = Math.sin(a);
+  }
+  const mm = Math.hypot(mx, my);
+  if (mm > 1) {
+    mx /= mm;
+    my /= mm;
+  }
+  out.mx = mx;
+  out.my = my;
+
+  // ---- aim & fire (same rules as humans: needs line of sight, cooldowns in sim)
+  if ((w.tick + p.id) % 4 === 0) m.shotTarget = pickShotTarget(w, p, c);
+  const st = m.shotTarget >= 0 ? w.unit(m.shotTarget) : undefined;
+  if (st && st.active && st.owner !== p.id && st.owner !== NEUTRAL) {
+    if (m.seenSince < 0) m.seenSince = w.tick;
+    const spd = CONFIG.weapons[w.weaponsOf(p)[0] ?? 'pulse'].speed;
+    const d = Math.sqrt(dist2(c.x, c.y, st.x, st.y));
+    const lead = d / spd;
+    const err = m.rng.range(-CONFIG.ai.aimErrorRad, CONFIG.ai.aimErrorRad);
+    const a = Math.atan2(st.y + st.vy * lead - c.y, st.x + st.vx * lead - c.x) + err;
+    out.ax = Math.cos(a);
+    out.ay = Math.sin(a);
+    out.fire = w.tick - m.seenSince >= secToTicks(CONFIG.ai.reactionSec) && p.hackTarget < 0;
+  } else {
+    m.seenSince = -1;
+    if (g.kind === 'hack' || g.kind === 'event') {
+      const a = Math.atan2(g.y - c.y, g.x - c.x);
+      out.ax = Math.cos(a) * 0.5;
+      out.ay = Math.sin(a) * 0.5;
+    }
+  }
+
+  // ---- abilities (hack aims at its intended target on the press tick)
+  if (m.wantHack && m.hackAim !== null) {
+    out.ax = Math.cos(m.hackAim);
+    out.ay = Math.sin(m.hackAim);
+    out.fire = false;
+  }
+  out.hack = m.wantHack || p.hackTarget >= 0;
+  out.shield = m.wantShield;
+  out.dash = m.wantDash;
+  m.wantShield = false;
+  m.wantDash = false;
+  m.wantHack = false;
+  m.hackAim = null;
+  return out;
+}
+
+function pickShotTarget(w: World, p: Player, c: Unit): number {
+  const range = CONFIG.weapons[w.weaponsOf(p)[0] ?? 'pulse'].range * 0.9;
+  let best = -1;
+  let bs = Infinity;
+  w.grid.query(c.x, c.y, range, (u, d2) => {
+    if (!u.active || u.owner === NEUTRAL || u.owner === p.id || u.role === 'dead') return;
+    const op = w.players[u.owner]!;
+    if (w.isShielded(op)) return;
+    let s = Math.sqrt(d2);
+    if (u.role === 'commander') s -= 120;
+    s -= (1 - u.hp / u.maxHp) * 60;
+    if (s < bs && w.statics.lineOfSight(c.x, c.y, u.x, u.y)) {
+      bs = s;
+      best = u.id;
+    }
+  });
+  return best;
+}
+
+function think(w: World, p: Player, c: Unit, m: AIMemory): void {
+  const W = PERSONALITY_WEIGHTS[p.personality];
+  const hpFrac = c.hp / c.maxHp;
+  const myPower = combatPower(w, p);
+  const timeLeft = w.timeLeftSec;
+  const urgency = timeLeft < CONFIG.match.finalAssaultSec ? 1.3 : 1;
+  const hackCost = CONFIG.hack.cost;
+  const goals: Goal[] = [];
+  const dist = (x: number, y: number): number => Math.sqrt(dist2(c.x, c.y, x, y));
+
+  // ---- threat assessment
+  let threat: Player | null = null;
+  let threatScore = 0;
+  for (const q of w.players) {
+    if (q.id === p.id || !q.alive) continue;
+    const qc = w.core(q);
+    const d = dist(qc.x, qc.y);
+    if (d > 650) continue;
+    const ratio = combatPower(w, q) / Math.max(1, myPower);
+    const s = (ratio * 400) / (d + 100);
+    if (s > threatScore) {
+      threatScore = s;
+      threat = q;
+    }
+  }
+  const recentlyHit = w.tick - p.lastDamageTick < secToTicks(1.5);
+
+  // ---- defensive reflexes
+  const beingHacked = w.players.some((q) => {
+    if (q.id === p.id || q.hackTarget < 0) return false;
+    const t = w.unit(q.hackTarget);
+    return !!t && t.owner === p.id && q.hackProgress > 0.3;
+  });
+  const shieldReady = w.tick >= p.shieldReadyAt && p.energy >= CONFIG.shield.cost;
+  if (shieldReady && ((beingHacked && m.rng.chance(0.35 * W.caution + 0.2)) || (recentlyHit && hpFrac < 0.4))) m.wantShield = true;
+
+  // ---- retreat
+  if ((hpFrac < 0.3 * W.caution && recentlyHit) || (threat && threatScore > 2.4 * W.caution && hpFrac < 0.7)) {
+    const repair = w.buildings.find((b) => b.type === 'repair' && b.owner === p.id);
+    let tx: number;
+    let ty: number;
+    if (repair) {
+      tx = repair.zx;
+      ty = repair.zy;
+    } else if (threat) {
+      const tc = w.core(threat);
+      const a = Math.atan2(c.y - tc.y, c.x - tc.x);
+      tx = clamp(c.x + Math.cos(a) * 500, 100, w.map.width - 100);
+      ty = clamp(c.y + Math.sin(a) * 500, 100, w.map.height - 100);
+    } else {
+      const s = w.safestSpawn(p);
+      tx = s.x;
+      ty = s.y;
+    }
+    goals.push({ kind: 'retreat', x: tx, y: ty, targetId: -1, score: 3 * W.caution });
+    if (recentlyHit && w.tick >= p.dashReadyAt && p.energy >= CONFIG.dash.cost + 10) m.wantDash = true;
+  }
+
+  // ---- recruit: neutrals, valued by local cluster density
+  const neutrals: Unit[] = [];
+  w.grid.query(c.x, c.y, 900, (u) => {
+    if (u.role === 'neutral' && u.cls !== 'golden' && u.active) neutrals.push(u);
+  });
+  neutrals.sort((a, b) => dist2(a.x, a.y, c.x, c.y) - dist2(b.x, b.y, c.x, c.y) || a.id - b.id);
+  for (const u of neutrals.slice(0, 6)) {
+    let cluster = 0;
+    for (const v of neutrals) if (dist2(u.x, u.y, v.x, v.y) < 130 * 130) cluster++;
+    const s = (W.recruit * urgency * (0.6 + cluster * 0.5)) / (1 + dist(u.x, u.y) / 350);
+    goals.push({ kind: 'recruit', x: u.x, y: u.y, targetId: u.id, score: s });
+  }
+
+  // ---- fight: commanders we can beat (opportunists love weakened ones)
+  for (const q of w.players) {
+    if (q.id === p.id || !q.alive || w.isShielded(q)) continue;
+    const qc = w.core(q);
+    const d = dist(qc.x, qc.y);
+    if (d > 750) continue;
+    const ratio = myPower / Math.max(1, combatPower(w, q));
+    if (ratio < (p.personality === 'aggressive' ? 0.7 : 0.95)) continue;
+    const weak = p.personality === 'opportunist' ? 1 + (1 - qc.hp / qc.maxHp) * 1.5 : 1;
+    const bounty = q.bounty ? 1.6 : 1;
+    goals.push({ kind: 'fight', x: qc.x, y: qc.y, targetId: qc.id, score: (W.fight * Math.min(2, ratio) * weak * bounty * hpFrac * 1.4) / (1 + d / 450) });
+  }
+
+  // ---- hack: steal edge robots of other armies
+  if (p.energy >= hackCost + 4) {
+    let bestU: Unit | null = null;
+    let bs = 0;
+    w.grid.query(c.x, c.y, 560, (u) => {
+      if (u.role !== 'follower' || u.owner === p.id || w.tick < u.immuneUntil) return;
+      const owner = w.players[u.owner]!;
+      if (w.isShielded(owner)) return;
+      let s = 1 / (1 + dist(u.x, u.y) / 260);
+      if (u.cls === 'soldier' || u.cls === 'medic') s *= 1.25;
+      if (u.cls === 'guardian') s *= 0.5;
+      s *= 1 + (1 - u.hp / u.maxHp);
+      if (owner.alive) {
+        const oc = w.core(owner);
+        if (dist2(oc.x, oc.y, u.x, u.y) < 200 * 200 && combatPower(w, owner) > myPower * 1.2) s *= 0.35;
+      }
+      if (s > bs) {
+        bs = s;
+        bestU = u;
+      }
+    });
+    const bu = bestU as Unit | null;
+    if (bu) goals.push({ kind: 'hack', x: bu.x, y: bu.y, targetId: bu.id, score: W.hack * urgency * 1.5 * bs });
+  }
+
+  // ---- capture & defend buildings
+  for (const b of w.buildings) {
+    const d = dist(b.zx, b.zy);
+    const value = b.type === 'factory' ? 1.35 : b.type === 'power' ? 1.0 : 0.8 + (hpFrac < 0.6 ? 0.8 : 0);
+    if (b.owner !== p.id) {
+      const enemyThere = w.players.some((q) => q.id !== p.id && q.alive && dist2(w.core(q).x, w.core(q).y, b.zx, b.zy) < 220 * 220 && combatPower(w, q) > myPower);
+      goals.push({ kind: 'capture', x: b.zx, y: b.zy, targetId: -1, score: (W.capture * value * (enemyThere ? 0.4 : 1) * 1.3) / (1 + d / 650) });
+    } else {
+      const raider = w.players.some((q) => q.id !== p.id && q.alive && dist2(w.core(q).x, w.core(q).y, b.zx, b.zy) < 320 * 320);
+      if (raider || b.level < 1) goals.push({ kind: 'defend', x: b.zx, y: b.zy, targetId: -1, score: (W.defend * value * 1.6) / (1 + d / 700) });
+    }
+  }
+
+  // ---- timed events
+  const ev = w.arenaEvent;
+  if (ev) {
+    const d = dist(ev.x, ev.y);
+    if (ev.type === 'bountyHunt') {
+      if (ev.targetId !== p.id) {
+        const q = w.players[ev.targetId];
+        if (q && q.alive && myPower >= combatPower(w, q) * 0.8) goals.push({ kind: 'fight', x: ev.x, y: ev.y, targetId: q.coreId, score: (W.fight * W.event * 2) / (1 + d / 800) });
+      }
+    } else if (ev.type === 'goldenRobot' && ev.phase === 'active') {
+      goals.push({ kind: 'hack', x: ev.x, y: ev.y, targetId: ev.targetId, score: (W.event * urgency * 2.4) / (1 + d / 900) });
+    } else {
+      goals.push({ kind: 'event', x: ev.x, y: ev.y, targetId: -1, score: (W.event * urgency * 2.0) / (1 + d / 900) });
+    }
+    if (d < 280 && ev.phase === 'active' && w.tick >= p.dashReadyAt && p.energy > 45 && ev.type === 'supplyDrop') m.wantDash = true;
+  }
+
+  // ---- recharge
+  if (p.energy < 20) {
+    let best = w.map.pads[0]!;
+    let bd = Infinity;
+    for (const pad of w.map.pads) {
+      const d = dist2(pad.x, pad.y, c.x, c.y);
+      if (d < bd) {
+        bd = d;
+        best = pad;
+      }
+    }
+    goals.push({ kind: 'recharge', x: best.x, y: best.y, targetId: -1, score: 0.9 / (1 + Math.sqrt(bd) / 800) });
+  }
+
+  // ---- explore fallback
+  if (goals.length === 0 || m.rng.chance(0.02)) {
+    const s = m.rng.pick(w.map.spawners);
+    goals.push({ kind: 'explore', x: s.x, y: s.y, targetId: -1, score: 0.15 });
+  }
+
+  // Hysteresis: keep the current goal unless something is clearly better.
+  for (const gl of goals) if (gl.kind === m.goal.kind && gl.targetId === m.goal.targetId) gl.score *= 1.25;
+  goals.sort((a, b) => b.score - a.score);
+  const best = goals[0]!;
+  m.goal = best;
+
+  // Start a hack when the chosen target is reachable now.
+  if (best.kind === 'hack' && p.hackTarget < 0 && w.tick >= p.hackReadyAt && p.energy >= hackCost) {
+    const t = w.unit(best.targetId);
+    const range = CONFIG.hack.range + w.tierSpec(p).hackRangeBonus;
+    if (t && dist2(t.x, t.y, c.x, c.y) < (range * 0.9) ** 2 && w.statics.lineOfSight(c.x, c.y, t.x, t.y)) {
+      m.hackAim = Math.atan2(t.y - c.y, t.x - c.x);
+      m.wantHack = true;
+    }
+  } else if (p.hackTarget < 0 && p.energy >= hackCost + 20 && m.rng.chance(W.hack * 0.25)) {
+    // Opportunistic hack of anything in reach.
+    m.wantHack = hasHackableNearby(w, p, c);
+  }
+}
+
+function hasHackableNearby(w: World, p: Player, c: Unit): boolean {
+  const range = (CONFIG.hack.range + w.tierSpec(p).hackRangeBonus) * 0.9;
+  let found = false;
+  w.grid.query(c.x, c.y, range, (u) => {
+    if (found || u.role !== 'follower' || u.owner === p.id || w.tick < u.immuneUntil) return;
+    if (w.isShielded(w.players[u.owner]!)) return;
+    if (w.statics.lineOfSight(c.x, c.y, u.x, u.y)) found = true;
+  });
+  return found;
+}

@@ -1,28 +1,35 @@
 /**
  * One match on the client: fixed-step simulation + interpolated rendering.
  *
- * LOCAL MODE: the authoritative World runs in the browser with AI opponents.
- * In Sprint 3 the World moves to the server room and this class will send
- * inputs / receive snapshots instead of calling world.step() directly.
+ * LOCAL MODE: the authoritative World runs in the browser with AI
+ * commanders. For online play (milestone 3) the World moves to a server
+ * room; this class will send PlayerInput and render received snapshots.
  */
 import { CONFIG, DT } from '../shared/config.ts';
-import type { GameEvent, PlayerStats, RankEntry } from '../shared/types.ts';
+import type { GameEvent, PersonalityKind, PlayerStats, RankEntry } from '../shared/types.ts';
 import { World, type PlayerSetup } from '../sim/world.ts';
-import { AI_PERSONALITIES } from '../ai/bot-ai.ts';
 import type { Sfx } from './audio.ts';
 import { InputController } from './input.ts';
 import { Fx } from './render/fx.ts';
 import type { Renderer } from './render/renderer.ts';
 import type { Settings } from './storage.ts';
-import { t } from './strings.ts';
+import { t, type StringKey } from './strings.ts';
 import type { Hud } from './ui/hud.ts';
 
-export const AI_NAMES = ['NEON-7', 'ZAPPY', 'KILOBYTE', 'RUSTY', 'GLITCH', 'VOLTA', 'PIXEL', 'BOLT'];
+export const AI_ROSTER: { name: string; personality: PersonalityKind }[] = [
+  { name: 'RAZOR', personality: 'aggressive' },
+  { name: 'MOGUL', personality: 'expansionist' },
+  { name: 'GLITCH', personality: 'hacker' },
+  { name: 'BASTION', personality: 'defender' },
+  { name: 'VULTURE', personality: 'opportunist' },
+  { name: 'NOVA', personality: 'aggressive' },
+  { name: 'PIXEL', personality: 'expansionist' },
+];
 
 export interface MatchResult {
   ranking: RankEntry[];
   localRank: number;
-  finalNetwork: number;
+  finalArmy: number;
   stats: PlayerStats;
   seed: number;
 }
@@ -34,11 +41,11 @@ export interface SessionOptions {
   autoplay: boolean;
   firstMatch: boolean;
   playerName: string;
+  players: number;
   settings: Settings;
   renderer: Renderer;
-  canvas: HTMLCanvasElement;
   touchLayer: HTMLElement;
-  stick: { base: HTMLElement; knob: HTMLElement };
+  sticks: { left: HTMLElement; right: HTMLElement };
   hud: Hud | null;
   sfx: Sfx | null;
   debug: boolean;
@@ -58,24 +65,17 @@ export class GameSession {
   private endAt = 0;
   private endFired = false;
   private lastCountdown = -1;
-  private startedAt = 0;
-  fps = 0;
-  frameMsAvg = 16;
+  fps = 60;
+  private frameMsAvg = 16;
+  simMsAvg = 0;
   private readonly localId = 0;
 
   constructor(private readonly o: SessionOptions) {
-    const n = CONFIG.match.playerCount;
-    const players: PlayerSetup[] = [{ name: o.demo ? AI_NAMES[7]! : o.playerName, isAI: o.demo || o.autoplay, personality: AI_PERSONALITIES[3] }];
-    for (let i = 1; i < n; i++) players.push({ name: AI_NAMES[i - 1]!, isAI: true, personality: AI_PERSONALITIES[(i - 1) % 3]! });
-    this.world = new World({ seed: o.seed, players, durationSec: o.durationSec, countdownSec: o.demo ? 0.05 : undefined });
+    const players: PlayerSetup[] = [{ name: o.demo ? 'ECHO' : o.playerName, isAI: o.demo || o.autoplay, personality: 'opportunist' }];
+    for (let i = 1; i < o.players; i++) players.push({ name: AI_ROSTER[(i - 1) % AI_ROSTER.length]!.name, isAI: true, personality: AI_ROSTER[(i - 1) % AI_ROSTER.length]!.personality });
+    this.world = new World({ seed: o.seed, players, durationSec: o.durationSec, countdownSec: o.demo ? 0 : undefined });
     this.fx.reduced = o.settings.reducedFx;
-    o.renderer.setOptions({
-      reducedFx: o.settings.reducedFx,
-      colorblind: o.settings.colorblind,
-      localId: this.localId,
-      demo: o.demo,
-      youLabel: t('you'),
-    });
+    o.renderer.setOptions({ reducedFx: o.settings.reducedFx, colorblind: o.settings.colorblind, localId: this.localId, demo: o.demo, youLabel: t('you') });
     o.renderer.snapCamera(this.world);
 
     if (!o.demo) {
@@ -84,10 +84,15 @@ export class GameSession {
         const [x, y] = o.renderer.worldToScreen(c.x, c.y);
         return { x, y };
       };
-      this.input = new InputController(o.touchLayer, o.stick, anchor, () => o.onPauseRequest?.());
+      this.input = new InputController(o.touchLayer, o.sticks, anchor, () => o.onPauseRequest?.(), {
+        fireThreshold: o.settings.fireThreshold,
+        swapSticks: o.settings.swapSticks,
+      });
       if (o.hud) {
-        this.input.bindButton(o.hud.shieldBtn, 'shield', () => o.sfx?.unlock());
-        this.input.bindButton(o.hud.boostBtn, 'boost', () => o.sfx?.unlock());
+        const unlock = (): void => o.sfx?.unlock();
+        this.input.bindButton(o.hud.hackBtn, 'hack', unlock);
+        this.input.bindButton(o.hud.shieldBtn, 'shield', unlock);
+        this.input.bindButton(o.hud.dashBtn, 'dash', unlock);
       }
     } else this.input = null;
   }
@@ -95,7 +100,6 @@ export class GameSession {
   start(): void {
     this.running = true;
     this.last = performance.now();
-    this.startedAt = this.last;
     this.raf = requestAnimationFrame(this.frame);
   }
 
@@ -116,116 +120,156 @@ export class GameSession {
     this.last = now;
     this.frameMsAvg += (dt * 1000 - this.frameMsAvg) * 0.05;
     this.fps = 1000 / Math.max(1, this.frameMsAvg);
-
     const w = this.world;
     if (!this.paused) {
       this.acc += dt;
       let steps = 0;
-      while (this.acc >= DT && steps < 5) {
+      const s0 = performance.now();
+      while (this.acc >= DT && steps < 4) {
         if (this.input && !w.players[this.localId]!.isAI) w.setInput(this.localId, this.input.read());
         w.step();
         this.handleEvents(w.events, now);
         this.acc -= DT;
         steps++;
       }
-      if (steps === 5) this.acc = 0;
+      if (steps) this.simMsAvg += ((performance.now() - s0) / steps - this.simMsAvg) * 0.05;
+      if (steps === 4) this.acc = 0;
       this.fx.update(dt);
     }
-
-    // Demo mode loops forever with a fresh seed.
     if (this.o.demo && w.phase === 'ended') {
       this.running = false;
       this.o.onEnd?.(this.result());
       return;
     }
-
     const alpha = this.paused ? 1 : Math.min(1, this.acc / DT);
     this.o.renderer.render(w, alpha, this.fx, dt, now);
+    if (!this.o.demo) this.o.renderer.trackFps(this.fps, now);
 
-    if (this.o.hud) {
-      this.o.hud.update(w, this.localId, this.o.renderer, now);
+    const hud = this.o.hud;
+    if (hud) {
+      hud.update(w, this.localId, this.o.renderer, now);
       if (w.phase === 'countdown') {
         const c = Math.ceil(w.countdownLeftSec);
         if (c !== this.lastCountdown && c > 0) {
           this.lastCountdown = c;
-          this.o.hud.centerMsg(`<span class="big">${c}</span>`, now, 900, 'count');
+          hud.centerMsg(`<span class="big">${c}</span>`, now, 900, 'count');
           this.o.sfx?.play('beep');
         }
       }
-      this.updateHints(now);
-      this.o.hud.setFps(this.o.debug ? `${this.fps.toFixed(0)} fps · ${w.robots.length} robots` : null);
+      this.hints(now);
+      hud.setFps(this.o.debug ? `${this.fps.toFixed(0)} fps · sim ${this.simMsAvg.toFixed(2)} ms · ${w.units.length} units · q${this.o.renderer.quality}` : null);
     }
-
     if (w.phase === 'ended' && !this.endFired) {
-      if (this.endAt === 0) this.endAt = now + 1600;
+      if (this.endAt === 0) {
+        this.endAt = now + 1800;
+        const res = this.result();
+        this.o.sfx?.play(res.localRank === 1 ? 'victory' : 'defeat');
+        hud?.centerMsg(`<span class="big ${res.localRank === 1 ? 'go' : ''}">${res.localRank === 1 ? t('rank1') : `#${res.localRank}`}</span>`, now, 1800, 'count');
+      }
       if (now >= this.endAt) {
         this.endFired = true;
         this.o.onEnd?.(this.result());
       }
     }
-
     (window as unknown as { __BOT?: unknown }).__BOT = {
       fps: this.fps,
+      sim: this.simMsAvg,
       tick: w.tick,
       phase: w.phase,
-      robots: w.robots.length,
+      units: w.units.length,
       score: w.score(w.players[this.localId]!),
+      tier: w.players[this.localId]!.tier,
+      hp: w.core(w.players[this.localId]!).hp,
+      quality: this.o.renderer.quality,
+      projectiles: w.projectiles.filter((p) => p.active).length,
       invariants: this.o.debug ? w.checkInvariants() : undefined,
-      toNeutral: this.o.debug ? this.debugNearestNeutral() : undefined,
+      dbg: this.o.debug ? this.debugInfo() : undefined,
     };
     this.raf = requestAnimationFrame(this.frame);
   };
 
-  /** Debug/e2e helper: vector from the local core to the nearest neutral robot. */
-  private debugNearestNeutral(): [number, number] | null {
+  /** Debug/e2e helpers (only with ?debug=1). */
+  private debugInfo(): unknown {
     const w = this.world;
-    const c = w.core(w.players[this.localId]!);
-    let best: [number, number] | null = null;
+    const p = w.players[this.localId]!;
+    const c = w.core(p);
+    let neutral: [number, number] | null = null;
+    let enemy: [number, number] | null = null;
     let bd = Infinity;
-    for (const r of w.robots) {
-      if (r.role !== 'neutral') continue;
-      const d = (r.x - c.x) ** 2 + (r.y - c.y) ** 2;
-      if (d < bd) {
+    let be = Infinity;
+    for (const u of w.units) {
+      const d = (u.x - c.x) ** 2 + (u.y - c.y) ** 2;
+      if (u.role === 'neutral' && u.cls !== 'golden' && d < bd) {
         bd = d;
-        best = [r.x - c.x, r.y - c.y];
+        neutral = [u.x - c.x, u.y - c.y];
+      }
+      if (u.role === 'follower' && u.owner !== p.id && d < be) {
+        be = d;
+        enemy = [u.x - c.x, u.y - c.y];
       }
     }
-    return best;
+    const pathTo = (x: number, y: number): [number, number] | null => {
+      const path = w.nav.findPath(c.x, c.y, x, y, c.radius);
+      const wp = path[0];
+      return wp ? [wp.x - c.x, wp.y - c.y] : null;
+    };
+    const site = w.buildings.find((b) => b.owner !== p.id);
+    return {
+      toNeutral: neutral,
+      toEnemy: enemy,
+      enemyDist: Math.sqrt(be),
+      neutralPath: neutral ? pathTo(c.x + neutral[0], c.y + neutral[1]) : null,
+      buildingPath: site ? pathTo(site.zx, site.zy) : null,
+      buildingDist: site ? Math.hypot(site.zx - c.x, site.zy - c.y) : -1,
+      stats: p.stats,
+      hacking: p.hackTarget >= 0,
+      followers: p.followerCount,
+      buildingsOwned: w.buildings.filter((b) => b.owner === p.id).length,
+      event: w.arenaEvent ? { type: w.arenaEvent.type, phase: w.arenaEvent.phase } : null,
+      energy: p.energy,
+    };
   }
 
-  private updateHints(now: number): void {
-    const hud = this.o.hud;
-    if (!hud) return;
-    if (!this.o.firstMatch || this.world.phase !== 'playing') {
-      hud.hintMsg(null);
-      return;
-    }
-    const s = this.world.playTick / CONFIG.tickRate;
-    const hint = s < 5 ? t('hintMove') : s < 11 ? t('hintConnect') : s > 20 && s < 27 ? t('hintInfect') : s > 34 && s < 40 ? t('hintShield') : null;
-    hud.hintMsg(hint);
+  private hints(now: number): void {
     void now;
+    if (!this.o.firstMatch || this.world.phase !== 'playing' || !this.o.hud) return;
+    const s = this.world.playTick / CONFIG.tickRate;
+    const keys: [number, StringKey][] = [
+      [1, 'howTo1'],
+      [9, 'howTo2'],
+      [18, 'howTo3'],
+      [28, 'howTo4'],
+    ];
+    for (const [at, k] of keys) {
+      if (Math.abs(s - at) < DT / 2) this.o.hud.toast(t(k), performance.now() + 2500);
+    }
   }
 
   private result(): MatchResult {
     const w = this.world;
     const p = w.players[this.localId]!;
     const ranking = w.getRanking();
-    return {
-      ranking,
-      localRank: ranking.find((r) => r.playerId === this.localId)!.rank,
-      finalNetwork: w.score(p),
-      stats: { ...p.stats },
-      seed: w.seed,
-    };
+    return { ranking, localRank: ranking.find((r) => r.playerId === this.localId)!.rank, finalArmy: w.score(p), stats: { ...p.stats }, seed: w.seed };
   }
 
   private haptic(ms: number): void {
     if (!this.o.settings.haptics || this.o.demo) return;
+    const ua = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation;
+    if (ua && !ua.hasBeenActive) return;
     try {
       navigator.vibrate?.(ms);
     } catch {
       /* unsupported */
     }
+  }
+
+  /** Audible only when on (or near) screen. */
+  private near(x: number, y: number): number {
+    const r = this.o.renderer;
+    const [sx, sy] = r.worldToScreen(x, y);
+    const m = 120;
+    if (sx < -m || sy < -m || sx > r.w + m || sy > r.h + m) return 0;
+    return 1;
   }
 
   private handleEvents(events: readonly GameEvent[], now: number): void {
@@ -237,116 +281,185 @@ export class GameSession {
     const r = this.o.renderer;
     for (const e of events) {
       switch (e.t) {
-        case 'connect': {
-          const rb = w.robot(e.robot)!;
-          fx.burst(rb.x, rb.y, r.color(e.player), 7, 120);
-          if (e.player === me) {
-            sfx?.play('connect');
-            fx.text(rb.x, rb.y - 14, '+1', r.color(me), 15, 0.6);
+        case 'recruit': {
+          const u = w.unit(e.unit);
+          if (u) fx.burst(u.x, u.y, r.color(e.player), 6, 110);
+          if (e.player === me && u) {
+            sfx?.play('recruit');
+            fx.text(u.x, u.y - 14, '+1', r.color(me), 14, 0.6);
           }
           break;
         }
-        case 'convert': {
-          const rb = w.robot(e.robot)!;
-          fx.burst(rb.x, rb.y, r.color(e.to), 12, 180, 2.6);
-          fx.ring(rb.x, rb.y, r.color(e.to), 8, 34, 0.35, 3);
-          if (e.to === me) {
-            sfx?.play('convert');
-            fx.text(rb.x, rb.y - 16, '+1', r.color(me), 18, 0.7);
+        case 'shot': {
+          const vis = this.near(e.x, e.y);
+          if (!vis) break;
+          const heavy = e.weapon === 'heavy';
+          fx.flash(e.x, e.y, e.angle, e.weapon === 'emp' ? '#7FDBFF' : heavy ? '#FFB23E' : r.color(e.player), heavy ? 1.6 : e.weapon === 'unit' ? 0.6 : 1);
+          if (e.player === me) {
+            sfx?.play(heavy ? 'shootHeavy' : e.weapon === 'emp' ? 'shootEmp' : 'shoot');
+            if (heavy) fx.addShake(2);
+          } else if (vis) sfx?.play(heavy ? 'shootHeavy' : 'shoot', 0.35);
+          break;
+        }
+        case 'impact': {
+          if (!this.near(e.x, e.y)) break;
+          const col = e.weapon === 'emp' ? '#7FDBFF' : e.weapon === 'heavy' ? '#FFB23E' : r.color(e.owner);
+          if (e.weapon === 'heavy' || e.weapon === 'emp') {
+            fx.burst(e.x, e.y, col, 22, 260, 3, 0.5);
+            fx.ring(e.x, e.y, col, 6, e.weapon === 'emp' ? 90 : 60, 0.35, 4);
+            if (e.weapon === 'heavy') fx.decal(e.x, e.y, 18);
+            sfx?.play('explosion', 0.7);
+          } else {
+            fx.burst(e.x, e.y, e.unitHit ? '#FFFFFF' : col, e.unitHit ? 6 : 4, 140, 2, 0.25);
+            if (e.unitHit && e.owner === me) sfx?.play('hit', 0.8);
+          }
+          break;
+        }
+        case 'blocked':
+          fx.burst(e.x, e.y, '#FFFFFF', 3, 80, 2, 0.2);
+          break;
+        case 'destroyed': {
+          fx.burst(e.x, e.y, '#FFB23E', 16, 220, 3, 0.55);
+          fx.debris(e.x, e.y, '#4A5268', 7);
+          fx.ring(e.x, e.y, r.color(e.owner), 4, 36, 0.3, 3);
+          fx.decal(e.x, e.y, 12);
+          if (this.near(e.x, e.y)) sfx?.play('destroyed', e.owner === me || e.by === me ? 1 : 0.4);
+          if (e.owner === me) this.haptic(15);
+          break;
+        }
+        case 'commanderDown':
+          fx.burst(e.x, e.y, r.color(e.victim), 50, 360, 4, 0.9);
+          fx.debris(e.x, e.y, '#59627A', 16);
+          fx.ring(e.x, e.y, '#FF3D5A', 10, 200, 0.7, 7);
+          fx.decal(e.x, e.y, 30);
+          if (e.victim === me) {
+            sfx?.play('down');
+            fx.addShake(14);
+            this.haptic(150);
+            hud?.centerMsg(`<span class="crash">${t('commanderDown')}</span><span class="sub">${t('rebooting')} ${CONFIG.commander.respawnSec}s · −${e.lost} ${t('robots')}</span>`, now, CONFIG.commander.respawnSec * 1000, 'crashed');
+          } else if (e.by === me) {
+            sfx?.play('kill');
+            fx.addShake(6);
+          }
+          hud?.feedLine(`<i style="color:${r.color(e.by)}">${e.by >= 0 ? this.nameOf(e.by) : '—'}</i> ✖ <i style="color:${r.color(e.victim)}">${this.nameOf(e.victim)}</i>`);
+          break;
+        case 'hackStart':
+          if (e.player === me) sfx?.play('hackStart');
+          break;
+        case 'hackFail':
+          if (e.player === me) {
+            sfx?.play('hackFail');
+            hud?.toast(t('hackFailed'), now);
+          }
+          break;
+        case 'hackSuccess': {
+          fx.burst(e.x, e.y, r.color(e.player), 22, 240, 2.6, 0.5);
+          fx.ring(e.x, e.y, r.color(e.player), 6, 70 + e.chain * 25, 0.45, 4);
+          fx.ring(e.x, e.y, '#FFFFFF', 4, 40, 0.3, 2);
+          if (e.player === me) {
+            sfx?.play('hackSuccess');
+            fx.text(e.x, e.y - 24, e.chain > 0 ? `${t('hacked')} ×${e.chain + 1}` : t('hacked'), r.color(me), e.chain > 0 ? 22 : 18, 1.1);
+            fx.addShake(e.chain > 0 ? 4 : 2);
+            this.haptic(25);
           } else if (e.from === me) {
-            sfx?.play('lost');
-            fx.text(rb.x, rb.y - 16, '-1', '#FF5A6E', 18, 0.7);
-            this.haptic(20);
+            sfx?.play('stolenFrom');
+            fx.text(e.x, e.y - 24, `-${e.chain + 1}`, '#FF5A6E', 18, 0.9);
+            this.haptic(40);
           }
           break;
         }
-        case 'chain':
-          fx.ring(e.x, e.y, r.color(e.player), 10, 90, 0.5, 5);
-          fx.text(e.x, e.y - 30, `${t('chain')} ×${e.count}`, r.color(e.player), 22, 1.1);
-          if (e.player === me) {
-            sfx?.play('chain');
-            fx.addShake(3);
-            this.haptic(30);
-          }
-          break;
         case 'drop': {
-          const rb = w.robot(e.robot)!;
-          fx.burst(rb.x, rb.y, '#B9C6DA', 4, 90);
+          const u = w.unit(e.unit);
+          if (u) fx.burst(u.x, u.y, '#B9C6DA', 4, 90);
           break;
         }
         case 'shield': {
           const c = w.core(w.players[e.player]!);
-          fx.ring(c.x, c.y, '#FFFFFF', 20, 120, 0.4, 4);
+          fx.ring(c.x, c.y, '#FFFFFF', 20, 140, 0.45, 4);
           if (e.player === me) sfx?.play('shield');
           break;
         }
-        case 'overclock': {
+        case 'dash': {
           const c = w.core(w.players[e.player]!);
-          fx.ring(c.x, c.y, r.color(e.player), 20, 70, 0.3, 3);
-          if (e.player === me) sfx?.play('overclock');
+          fx.burst(c.x, c.y, r.color(e.player), 10, 160, 2.5, 0.35);
+          if (e.player === me) sfx?.play('dash');
           break;
         }
         case 'denied':
           if (e.player === me) {
             sfx?.play('denied');
-            hud?.toast(e.reason === 'energy' ? t('lowEnergy') : t('cooldown'), now);
+            hud?.toast(e.reason === 'energy' ? t('lowEnergy') : e.reason === 'target' ? t('noTarget') : t('cooldown'), now);
           }
-          break;
-        case 'lowEnergy':
-          if (e.player === me) hud?.toast(t('lowEnergy'), now);
           break;
         case 'defense': {
           const c = w.core(w.players[e.player]!);
-          fx.text(c.x, c.y - 40, t('defended'), '#FFFFFF', 18, 0.9);
-          if (e.player === me) sfx?.play('defense');
+          fx.text(c.x, c.y - 40, '⬡', '#FFFFFF', 20, 0.8);
           break;
         }
-        case 'crash':
-          fx.burst(e.x, e.y, r.color(e.victim), 40, 320, 3.4, 0.8);
-          fx.ring(e.x, e.y, '#FF3D5A', 10, 180, 0.7, 6);
-          if (e.victim === me) {
-            sfx?.play('crash');
-            fx.addShake(12);
-            this.haptic(120);
-            hud?.centerMsg(
-              `<span class="crash">${t('crashed')}</span><span class="sub">${t('rebooting')} ${CONFIG.crash.respawnSec}s</span>`,
-              now,
-              CONFIG.crash.respawnSec * 1000,
-              'crashed',
-            );
-          } else if (e.by === me) {
-            sfx?.play('crashDealt');
-            fx.addShake(5);
-            fx.text(e.x, e.y - 30, `+${e.lost}`, r.color(me), 24, 1.2);
+        case 'evolve': {
+          const p = w.players[e.player]!;
+          const c = w.core(p);
+          fx.ring(c.x, c.y, r.color(p.id), 10, 160, 0.7, 6);
+          fx.burst(c.x, c.y, r.color(p.id), 30, 260, 3, 0.7);
+          if (e.player === me) {
+            sfx?.play(e.up ? 'evolve' : 'regress');
+            if (e.up) {
+              hud?.centerMsg(`<span class="evo">${t('evolved')}</span><span class="tiername">${CONFIG.tiers[e.tier]!.name}</span>`, now, 1600, 'evolve');
+              fx.addShake(4);
+              this.haptic(40);
+            } else hud?.toast(`${t('regressed')} : ${CONFIG.tiers[e.tier]!.name}`, now);
           }
           break;
-        case 'respawn': {
-          const c = w.core(w.players[e.player]!);
-          fx.ring(c.x, c.y, r.color(e.player), 10, 90, 0.6, 4);
+        }
+        case 'capture': {
+          const b = w.buildings[e.building]!;
+          fx.ring(b.zx, b.zy, r.color(e.player), 20, 180, 0.8, 6);
+          if (e.player === me) sfx?.play('capture');
+          hud?.feedLine(`<i style="color:${r.color(e.player)}">${this.nameOf(e.player)}</i> ⚑ ${t(('fac_' + b.type) as StringKey)}`);
           break;
         }
-        case 'arenaWarn':
-          sfx?.play('warn');
-          hud?.bannerMsg(`⚠ ${e.type === 'migration' ? t('evMigrationWarn') : e.type === 'surge' ? t('evSurgeWarn') : t('evRareWarn')}`, 'warn', now, CONFIG.events.warningSec * 1000);
+        case 'produce': {
+          const b = w.buildings[e.building]!;
+          fx.burst(b.zx, b.zy, r.color(e.player), 10, 120);
           break;
-        case 'arenaStart':
-          fx.ring(e.x, e.y, '#FFB23E', 10, 140, 0.6, 5);
-          hud?.bannerMsg(e.type === 'migration' ? t('evMigration') : e.type === 'surge' ? t('evSurge') : t('evRare'), 'event', now, 3000);
+        }
+        case 'eventAnnounce':
+          sfx?.play('event');
           break;
-        case 'frenzy':
-          sfx?.play('warn');
-          hud?.bannerMsg(`🔥 ${t('frenzy')}`, 'frenzy', now, 3500);
+        case 'eventStart':
+          fx.ring(e.x, e.y, '#FFD23E', 10, 160, 0.7, 5);
+          break;
+        case 'eventWon':
+          hud?.feedLine(`★ <i style="color:${r.color(e.player)}">${this.nameOf(e.player)}</i>`);
+          if (e.player === me) sfx?.play('capture');
+          break;
+        case 'weaponPickup':
+          if (e.player === me) {
+            sfx?.play('pickup');
+            hud?.toast(`${t('weaponGot')} : ${e.weapon.toUpperCase()}`, now);
+          }
+          break;
+        case 'finalAssault':
+          sfx?.play('event');
+          hud?.centerMsg(`<span class="crash">${t('finalAssault')}</span>`, now, 2200, 'final');
+          break;
+        case 'finalCountdown':
+          sfx?.play('tick');
           break;
         case 'phase':
           if (e.phase === 'playing') {
             sfx?.play('go');
             hud?.centerMsg(`<span class="big go">${t('go')}</span>`, now, 700, 'count');
-          } else if (e.phase === 'ended') sfx?.play('end');
+          }
           break;
-        case 'arenaEnd':
+        default:
           break;
       }
     }
-    void this.startedAt;
+  }
+
+  private nameOf(id: number): string {
+    if (id === this.localId && !this.o.demo) return t('you');
+    return this.world.players[id]?.name ?? '?';
   }
 }

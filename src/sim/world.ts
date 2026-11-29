@@ -1,36 +1,44 @@
 /**
- * Authoritative game simulation.
+ * Authoritative game simulation (Milestone 2: city action).
  *
- * Pure TypeScript, no DOM, no timers, no Math.random(): the same code runs in
- * the browser (local mode) and will run inside the multiplayer server room.
- * Clients only send PlayerInput; everything else is decided here.
+ * Pure TypeScript: no DOM, no timers, no Math.random(). The same code runs in
+ * the browser (local mode) and is designed to run inside an authoritative
+ * server room. Clients only send PlayerInput; everything else is decided here.
+ *
+ * World owns the state and orchestrates the systems (movement, recruitment,
+ * hacking, combat, evolution, buildings, events) in a fixed order each tick.
  */
-import { CONFIG, DT, secToTicks } from '../shared/config.ts';
-import { clamp, dist2, isFiniteNumber, resolveCircleRect } from '../shared/math.ts';
+import { CONFIG, DT, secToTicks, UNIT_CLASSES, type TierSpec, type UnitClass, type WeaponId } from '../shared/config.ts';
+import { clamp, dist2, isFiniteNumber } from '../shared/math.ts';
 import { deriveSeed, Rng } from '../shared/rng.ts';
 import {
   NEUTRAL,
-  ROBOT_KINDS,
   type ArenaEvent,
-  type ArenaEventType,
+  type Building,
   type GameEvent,
   type MatchPhase,
-  type Personality,
+  type PersonalityKind,
   type Player,
   type PlayerInput,
+  type Projectile,
   type RankEntry,
-  type Robot,
-  type RobotKind,
+  type Unit,
 } from '../shared/types.ts';
-import { createArena, type ArenaLayout } from './arena.ts';
-import { childrenOfSlot, MAX_SLOTS, SLOT_X, SLOT_Y } from './formation.ts';
+import { computeAIInput, createAIMemory, type AIMemory } from '../ai/commander-ai.ts';
+import { StaticWorld } from './collision.ts';
+import { layoutFormation, updateLinks } from './formation.ts';
+import { createCity, type CityMap } from './map.ts';
+import { NavGrid } from './nav.ts';
 import { SpatialGrid } from './spatial.ts';
-import { computeAIInput, createAIMemory, type AIMemory } from '../ai/bot-ai.ts';
+import { stepCombat, killCommander } from './combat.ts';
+import { stepHacking } from './hacking.ts';
+import { createBuildings, energyBonus, stepBuildings } from './buildings.ts';
+import { stepEvents } from './events.ts';
 
 export interface PlayerSetup {
   name: string;
   isAI: boolean;
-  personality?: Personality;
+  personality?: PersonalityKind;
 }
 
 export interface WorldOptions {
@@ -38,22 +46,38 @@ export interface WorldOptions {
   players: PlayerSetup[];
   durationSec?: number;
   countdownSec?: number;
-  /** Test/scenario hooks. Defaults reproduce the real match. */
+  /** Scenario/test hooks; defaults reproduce the real match. */
   initialNeutrals?: number;
   disableSpawning?: boolean;
   disableEvents?: boolean;
+  disableBuildings?: boolean;
 }
 
-const EMPTY_INPUT: PlayerInput = { mx: 0, my: 0, shield: false, overclock: false };
+const EMPTY_INPUT: PlayerInput = { mx: 0, my: 0, ax: 0, ay: 0, fire: false, hack: false, shield: false, dash: false };
 
-function emptyKindCounts(): Record<RobotKind, number> {
-  return { bot01: 0, speed: 0, shield: 0, magnet: 0 };
+export function emptyClassCounts(): Record<UnitClass, number> {
+  return { worker: 0, soldier: 0, hacker: 0, guardian: 0, medic: 0, golden: 0 };
+}
+
+const PERSONALITIES: PersonalityKind[] = ['aggressive', 'expansionist', 'hacker', 'defender', 'opportunist'];
+
+/** Shared static data (map, collision index, nav graph) built once per process. */
+let STATIC: { map: CityMap; world: StaticWorld; nav: NavGrid } | null = null;
+export function getStatic(): { map: CityMap; world: StaticWorld; nav: NavGrid } {
+  if (!STATIC) {
+    const map = createCity();
+    const world = new StaticWorld(map);
+    STATIC = { map, world, nav: new NavGrid(world) };
+  }
+  return STATIC;
 }
 
 export class World {
   readonly seed: number;
   readonly rng: Rng;
-  readonly arena: ArenaLayout;
+  readonly map: CityMap;
+  readonly statics: StaticWorld;
+  readonly nav: NavGrid;
   readonly grid: SpatialGrid;
 
   tick = 0;
@@ -61,21 +85,26 @@ export class World {
   readonly countdownTicks: number;
   readonly matchTicks: number;
   readonly endTick: number;
+  finalAssault = false;
 
-  readonly robots: Robot[] = [];
-  private readonly byId = new Map<number, Robot>();
+  units: Unit[] = [];
+  private readonly byId = new Map<number, Unit>();
   private nextId = 1;
   readonly players: Player[] = [];
-  private readonly aiMemory: AIMemory[] = [];
+  readonly aiMemory: AIMemory[] = [];
+  readonly projectiles: Projectile[];
+  projCursor = 0;
+  readonly buildings: Building[];
+  readonly flow: Float32Array[] = [];
 
   arenaEvent: ArenaEvent | null = null;
-  private nextEventTick: number;
-  private lastEventType: ArenaEventType | null = null;
-  surgeUntil = 0;
-  frenzy = false;
+  nextEventTick: number;
+  lastEventType: string | null = null;
+  eventSeq = 0;
   private spawnAcc = 0;
   private readonly spawningEnabled: boolean;
-  private readonly eventsEnabled: boolean;
+  readonly eventsEnabled: boolean;
+  readonly buildingsEnabled: boolean;
 
   /** Presentation events produced during the last step() call. */
   readonly events: GameEvent[] = [];
@@ -86,64 +115,122 @@ export class World {
     }
     this.seed = opts.seed >>> 0;
     this.rng = new Rng(this.seed);
-    this.arena = createArena();
-    this.grid = new SpatialGrid(this.arena.width, this.arena.height, 64);
+    const st = getStatic();
+    this.map = st.map;
+    this.statics = st.world;
+    this.nav = st.nav;
+    this.grid = new SpatialGrid(this.map.width, this.map.height, 64);
     this.countdownTicks = secToTicks(opts.countdownSec ?? CONFIG.match.countdownSec);
     this.matchTicks = secToTicks(opts.durationSec ?? CONFIG.match.durationSec);
     this.endTick = this.countdownTicks + this.matchTicks;
     this.nextEventTick = this.countdownTicks + secToTicks(CONFIG.events.firstAtSec);
-
     this.spawningEnabled = !opts.disableSpawning;
     this.eventsEnabled = !opts.disableEvents;
+    this.buildingsEnabled = !opts.disableBuildings;
     if (this.countdownTicks === 0) this.phase = 'playing';
+
+    this.projectiles = Array.from({ length: CONFIG.projectilePool }, () => ({
+      active: false,
+      owner: -1,
+      weapon: 'pulse' as WeaponId,
+      x: 0,
+      y: 0,
+      px: 0,
+      py: 0,
+      vx: 0,
+      vy: 0,
+      dmg: 0,
+      dieTick: 0,
+      splash: 0,
+      emp: 0,
+    }));
+    this.buildings = this.buildingsEnabled ? createBuildings(this) : [];
 
     opts.players.forEach((setup, i) => this.addPlayer(setup, i));
     const initial = opts.initialNeutrals ?? CONFIG.neutrals.initial;
-    for (let i = 0; i < initial; i++) this.spawnNeutralRandom();
+    for (let i = 0; i < initial; i++) this.spawnNeutral(true);
+    this.rebuildGrid();
   }
 
-  // ---------------------------------------------------------------- setup
+  // ------------------------------------------------------------------ setup
 
   private addPlayer(setup: PlayerSetup, id: number): void {
-    const spawn = this.arena.playerSpawns[id % this.arena.playerSpawns.length]!;
-    const core = this.createRobot('bot01', spawn.x, spawn.y);
-    core.role = 'core';
+    const spawn = this.map.playerSpawns[id % this.map.playerSpawns.length]!;
+    const t0 = CONFIG.tiers[0]!;
+    const core = this.createUnit('worker', spawn.x, spawn.y);
+    core.role = 'commander';
     core.owner = id;
+    core.hp = core.maxHp = t0.hp;
+    core.radius = t0.radius;
+    const toCenter = Math.atan2(this.map.height / 2 - spawn.y, this.map.width / 2 - spawn.x);
+    core.angle = core.aim = toCenter;
     const p: Player = {
       id,
       name: setup.name,
       isAI: setup.isAI,
       connected: !setup.isAI,
-      personality: setup.personality ?? { aggression: 0.5, caution: 0.5, greed: 0.5 },
+      personality: setup.personality ?? PERSONALITIES[id % PERSONALITIES.length]!,
       coreId: core.id,
       alive: true,
       respawnAtTick: 0,
       energy: CONFIG.energy.start,
       shieldUntil: 0,
       shieldReadyAt: 0,
-      boostUntil: 0,
-      boostReadyAt: 0,
-      chainReadyAt: 0,
-      slots: new Array<number>(MAX_SLOTS).fill(-1),
+      dashUntil: 0,
+      dashReadyAt: 0,
+      dashX: 0,
+      dashY: 0,
+      followers: [],
       followerCount: 0,
-      kindCounts: emptyKindCounts(),
+      classCounts: emptyClassCounts(),
+      tier: 0,
+      tierDownSince: -1,
+      weaponReady: {},
+      weaponOverride: null,
+      weaponOverrideUntil: 0,
       input: { ...EMPTY_INPUT },
+      prevHack: false,
       prevShield: false,
-      prevOverclock: false,
-      infectTarget: -1,
-      infectProgress: 0,
-      crashBy: -1,
-      crashProgress: 0,
-      stats: { captured: 0, converted: 0, lost: 0, defenses: 0, crashesDealt: 0, crashesTaken: 0, peak: 1, bestChain: 0 },
+      prevDash: false,
+      aimAngle: toCenter,
+      lastAimTick: -1000,
+      lastFireTick: -1000,
+      lastMoveAngle: toCenter,
+      hackTarget: -1,
+      hackProgress: 0,
+      hackLostTicks: 0,
+      hackReadyAt: 0,
+      chainReadyAt: 0,
+      lastDamageTick: -1000,
+      formAngle: toCenter,
+      formMode: 'explore',
+      bounty: false,
+      stats: {
+        recruited: 0,
+        stolen: 0,
+        destroyed: 0,
+        lost: 0,
+        kills: 0,
+        deaths: 0,
+        buildingsCaptured: 0,
+        eventsWon: 0,
+        highestTier: 0,
+        peak: 1,
+        bestChain: 0,
+        defenses: 0,
+        damageDealt: 0,
+      },
     };
     this.players.push(p);
     this.aiMemory.push(createAIMemory(deriveSeed(this.seed, 1000 + id)));
+    this.flow.push(this.nav.flowField(spawn.x, spawn.y));
   }
 
-  private createRobot(kind: RobotKind, x: number, y: number): Robot {
-    const r: Robot = {
+  createUnit(cls: UnitClass, x: number, y: number): Unit {
+    const spec = CONFIG.classes[cls];
+    const u: Unit = {
       id: this.nextId++,
-      kind,
+      cls,
       role: 'neutral',
       owner: NEUTRAL,
       active: true,
@@ -153,36 +240,70 @@ export class World {
       py: y,
       vx: 0,
       vy: 0,
+      angle: this.rng.range(-Math.PI, Math.PI),
+      aim: 0,
+      hp: spec.hp,
+      maxHp: spec.hp,
+      radius: spec.radius,
       slot: -1,
+      link: -1,
+      tx: x,
+      ty: y,
       connectBy: -1,
       connectProgress: 0,
       immuneUntil: 0,
       stunUntil: 0,
-      wanderAngle: this.rng.range(0, Math.PI * 2),
+      fireReadyAt: 0,
+      targetId: -1,
+      healId: -1,
+      lastHitTick: -1000,
       bornTick: this.tick,
       changedTick: this.tick,
+      gx: x,
+      gy: y,
+      stuckTicks: 0,
+      farTicks: 0,
+      armed: false,
+      odo: 0,
     };
-    this.robots.push(r);
-    this.byId.set(r.id, r);
-    return r;
+    u.aim = u.angle;
+    this.units.push(u);
+    this.byId.set(u.id, u);
+    return u;
   }
 
-  // ---------------------------------------------------------------- queries
+  // ------------------------------------------------------------------ queries
 
-  robot(id: number): Robot | undefined {
+  unit(id: number): Unit | undefined {
     return this.byId.get(id);
   }
 
-  core(p: Player): Robot {
+  core(p: Player): Unit {
     return this.byId.get(p.coreId)!;
+  }
+
+  tierSpec(p: Player): TierSpec {
+    return CONFIG.tiers[p.tier]!;
+  }
+
+  weaponsOf(p: Player): WeaponId[] {
+    if (p.weaponOverride && this.tick < p.weaponOverrideUntil) {
+      const base = this.tierSpec(p).weapons;
+      return [p.weaponOverride, ...base.filter((w) => w === 'heavy' || w === 'emp').filter((w) => w !== p.weaponOverride)];
+    }
+    return this.tierSpec(p).weapons;
   }
 
   isShielded(p: Player): boolean {
     return this.tick < p.shieldUntil;
   }
 
-  isBoosted(p: Player): boolean {
-    return this.tick < p.boostUntil;
+  isDashing(p: Player): boolean {
+    return this.tick < p.dashUntil;
+  }
+
+  isStunned(u: Unit): boolean {
+    return this.tick < u.stunUntil;
   }
 
   get playTick(): number {
@@ -201,41 +322,25 @@ export class World {
     return p.followerCount + (p.alive ? 1 : 0);
   }
 
-  connectRadius(p: Player): number {
-    return (
-      CONFIG.connect.radius +
-      Math.min(CONFIG.connect.magnetBonusMax, p.kindCounts.magnet * CONFIG.connect.magnetBonusPerBot)
-    );
-  }
-
-  infectReach(): number {
-    return CONFIG.robot.coreRadius + CONFIG.robot.radius + CONFIG.infect.radiusExtra;
-  }
-
-  coreSpeed(p: Player): number {
-    const c = CONFIG.core;
-    const slow = Math.min(c.maxSizeSlow, p.followerCount * c.sizeSlowPerFollower);
-    const k = CONFIG.kinds.speed;
-    const fast = Math.min(k.coreSpeedBonusMax, p.kindCounts.speed * k.coreSpeedBonusPerBot);
-    const boost = this.isBoosted(p) ? CONFIG.abilities.overclock.speedMult : 1;
-    return c.baseSpeed * (1 - slow) * (1 + fast) * boost;
-  }
-
-  /** Smaller networks connect faster (comeback mechanic). */
-  connectTimeSec(p: Player): number {
-    let leader = 0;
-    for (const q of this.players) leader = Math.max(leader, q.followerCount);
-    const ratio = leader > 0 ? p.followerCount / leader : 1;
-    const min = CONFIG.connect.underdogTimeFactorMin;
-    const factor = min + (1 - min) * clamp(ratio, 0, 1);
-    const boost = this.isBoosted(p) ? CONFIG.abilities.overclock.connectMult : 1;
-    return (CONFIG.connect.timeSec * factor) / boost;
-  }
-
   leader(): Player | null {
     let best: Player | null = null;
     for (const p of this.players) if (!best || this.score(p) > this.score(best)) best = p;
     return best;
+  }
+
+  commanderSpeed(p: Player): number {
+    const c = this.core(p);
+    if (this.isStunned(c)) return 0;
+    const hacking = p.hackTarget >= 0 ? CONFIG.commander.hackingSpeedMult : 1;
+    return CONFIG.commander.baseSpeed * this.tierSpec(p).speedMult * hacking;
+  }
+
+  connectTimeSec(p: Player): number {
+    let lead = 0;
+    for (const q of this.players) lead = Math.max(lead, q.followerCount);
+    const ratio = lead > 0 ? p.followerCount / lead : 1;
+    const min = CONFIG.recruit.underdogTimeFactorMin;
+    return CONFIG.recruit.timeSec * (min + (1 - min) * clamp(ratio, 0, 1));
   }
 
   getRanking(): RankEntry[] {
@@ -243,8 +348,8 @@ export class World {
       (a, b) =>
         this.score(b) - this.score(a) ||
         b.stats.peak - a.stats.peak ||
-        b.stats.converted - a.stats.converted ||
-        b.stats.captured - a.stats.captured ||
+        b.stats.stolen - a.stats.stolen ||
+        b.stats.recruited - a.stats.recruited ||
         a.id - b.id,
     );
     return sorted.map((p, i) => ({
@@ -253,17 +358,17 @@ export class World {
       rank: i + 1,
       robots: this.score(p),
       peak: p.stats.peak,
-      converted: p.stats.converted,
-      captured: p.stats.captured,
+      stolen: p.stats.stolen,
+      recruited: p.stats.recruited,
     }));
   }
 
-  // ---------------------------------------------------------------- input
+  // ------------------------------------------------------------------ input
 
   /**
-   * Validate and store a player's input. Anything malformed is sanitised;
-   * the client can never move faster, spend energy it lacks, or bypass
-   * cooldowns because those rules are enforced in step().
+   * Validate and store a player's input command. Malformed values are
+   * sanitised; speed, energy, cooldowns, range and line of sight are all
+   * enforced by the simulation, never trusted from the client.
    */
   setInput(playerId: number, raw: unknown): boolean {
     const p = this.players[playerId];
@@ -277,7 +382,23 @@ export class World {
       mx /= m;
       my /= m;
     }
-    p.input = { mx, my, shield: o.shield === true, overclock: o.overclock === true };
+    let ax = isFiniteNumber(o.ax) ? o.ax : 0;
+    let ay = isFiniteNumber(o.ay) ? o.ay : 0;
+    const a = Math.hypot(ax, ay);
+    if (a > 1) {
+      ax /= a;
+      ay /= a;
+    }
+    p.input = {
+      mx,
+      my,
+      ax,
+      ay,
+      fire: o.fire === true,
+      hack: o.hack === true,
+      shield: o.shield === true,
+      dash: o.dash === true,
+    };
     return true;
   }
 
@@ -287,18 +408,21 @@ export class World {
     if (!p) return;
     p.isAI = isAI;
     p.connected = !isAI;
-    if (!isAI) p.input = { ...EMPTY_INPUT };
+    p.input = { ...EMPTY_INPUT };
   }
 
-  // ---------------------------------------------------------------- step
+  // ------------------------------------------------------------------ step
 
   step(): void {
     this.events.length = 0;
     if (this.phase === 'ended') return;
-
-    for (const r of this.robots) {
-      r.px = r.x;
-      r.py = r.y;
+    for (const u of this.units) {
+      u.px = u.x;
+      u.py = u.y;
+    }
+    for (const pr of this.projectiles) {
+      pr.px = pr.x;
+      pr.py = pr.y;
     }
 
     if (this.phase === 'countdown') {
@@ -312,29 +436,43 @@ export class World {
       return;
     }
 
-    for (const p of this.players) {
-      if (p.isAI) p.input = computeAIInput(this, p, this.aiMemory[p.id]!);
-    }
+    for (const p of this.players) if (p.isAI) p.input = computeAIInput(this, p, this.aiMemory[p.id]!);
 
     this.handleAbilities();
     this.handleRespawns();
-    this.moveCores();
+    this.handleEvolution();
+    this.moveCommanders();
+    for (const p of this.players) {
+      layoutFormation(this, p);
+      if ((this.tick + p.id) % CONFIG.formation.linkIntervalTicks === 0) updateLinks(this, p);
+    }
+    this.updateFlowFields();
     this.moveFollowers();
     this.moveNeutrals();
     this.rebuildGrid();
-    this.handleConnections();
-    this.handleInfections();
-    this.handleCrashes();
+    this.handleRecruitment();
+    stepHacking(this);
+    stepCombat(this);
+    if (this.buildingsEnabled) stepBuildings(this);
+    if (this.eventsEnabled) stepEvents(this);
     this.handleEnergy();
     if (this.spawningEnabled) this.handleSpawning();
-    if (this.eventsEnabled) this.handleArenaEvents();
+    this.cleanupDead();
 
-    for (const p of this.players) p.stats.peak = Math.max(p.stats.peak, this.score(p));
+    for (const p of this.players) {
+      p.stats.peak = Math.max(p.stats.peak, this.score(p));
+      p.stats.highestTier = Math.max(p.stats.highestTier, p.tier);
+      if (p.weaponOverride && this.tick >= p.weaponOverrideUntil) p.weaponOverride = null;
+    }
 
     this.tick++;
-    if (!this.frenzy && this.timeLeftSec <= CONFIG.match.frenzyLastSec) {
-      this.frenzy = true;
-      this.events.push({ t: 'frenzy' });
+    const left = this.timeLeftSec;
+    if (!this.finalAssault && left <= CONFIG.match.finalAssaultSec) {
+      this.finalAssault = true;
+      this.events.push({ t: 'finalAssault' });
+    }
+    if (left <= CONFIG.match.finalCountdownSec && left > 0 && (this.endTick - this.tick) % CONFIG.tickRate === 0) {
+      this.events.push({ t: 'finalCountdown', sec: Math.round(left) });
     }
     if (this.tick >= this.endTick) {
       this.phase = 'ended';
@@ -342,41 +480,50 @@ export class World {
     }
   }
 
-  // ---------------------------------------------------------------- abilities
+  // ------------------------------------------------------------------ abilities
 
-  private spend(p: Player, amount: number): boolean {
+  spend(p: Player, amount: number): boolean {
     if (amount < 0 || p.energy < amount) return false;
     p.energy = Math.max(0, p.energy - amount);
     return true;
   }
 
   private handleAbilities(): void {
-    const sh = CONFIG.abilities.shield;
-    const oc = CONFIG.abilities.overclock;
+    const sh = CONFIG.shield;
+    const da = CONFIG.dash;
     for (const p of this.players) {
       const shieldEdge = p.input.shield && !p.prevShield;
-      const boostEdge = p.input.overclock && !p.prevOverclock;
+      const dashEdge = p.input.dash && !p.prevDash;
       p.prevShield = p.input.shield;
-      p.prevOverclock = p.input.overclock;
+      p.prevDash = p.input.dash;
       if (!p.alive) continue;
-
+      const c = this.core(p);
       if (shieldEdge) {
-        if (this.tick < p.shieldReadyAt) this.events.push({ t: 'denied', player: p.id, reason: 'cooldown' });
-        else if (!this.spend(p, sh.cost)) this.events.push({ t: 'denied', player: p.id, reason: 'energy' });
+        if (this.tick < p.shieldReadyAt) this.events.push({ t: 'denied', player: p.id, what: 'shield', reason: 'cooldown' });
+        else if (!this.spend(p, sh.cost)) this.events.push({ t: 'denied', player: p.id, what: 'shield', reason: 'energy' });
         else {
-          const bonus = Math.min(sh.shieldBotBonusMaxSec, p.kindCounts.shield * sh.shieldBotBonusSec);
+          const bonus = Math.min(sh.guardianBonusMaxSec, p.classCounts.guardian * sh.guardianBonusSec);
           p.shieldUntil = this.tick + secToTicks(sh.durationSec + bonus);
           p.shieldReadyAt = this.tick + secToTicks(sh.cooldownSec);
           this.events.push({ t: 'shield', player: p.id });
         }
       }
-      if (boostEdge) {
-        if (this.tick < p.boostReadyAt) this.events.push({ t: 'denied', player: p.id, reason: 'cooldown' });
-        else if (!this.spend(p, oc.cost)) this.events.push({ t: 'denied', player: p.id, reason: 'energy' });
+      if (dashEdge && !this.isStunned(c)) {
+        if (this.tick < p.dashReadyAt) this.events.push({ t: 'denied', player: p.id, what: 'dash', reason: 'cooldown' });
+        else if (!this.spend(p, da.cost)) this.events.push({ t: 'denied', player: p.id, what: 'dash', reason: 'energy' });
         else {
-          p.boostUntil = this.tick + secToTicks(oc.durationSec);
-          p.boostReadyAt = this.tick + secToTicks(oc.cooldownSec);
-          this.events.push({ t: 'overclock', player: p.id });
+          let dx = p.input.mx;
+          let dy = p.input.my;
+          if (Math.hypot(dx, dy) < 0.2) {
+            dx = Math.cos(c.angle);
+            dy = Math.sin(c.angle);
+          }
+          const m = Math.hypot(dx, dy) || 1;
+          p.dashX = dx / m;
+          p.dashY = dy / m;
+          p.dashUntil = this.tick + secToTicks(da.durationSec);
+          p.dashReadyAt = this.tick + secToTicks(da.cooldownSec);
+          this.events.push({ t: 'dash', player: p.id });
         }
       }
     }
@@ -391,19 +538,20 @@ export class World {
       c.y = c.py = spot.y;
       c.vx = c.vy = 0;
       c.active = true;
+      c.hp = c.maxHp = this.tierSpec(p).hp;
+      c.radius = this.tierSpec(p).radius;
+      c.stunUntil = 0;
       c.changedTick = this.tick;
       p.alive = true;
-      p.shieldUntil = this.tick + secToTicks(CONFIG.crash.spawnShieldSec);
-      p.crashBy = -1;
-      p.crashProgress = 0;
+      p.shieldUntil = this.tick + secToTicks(CONFIG.commander.spawnShieldSec);
       this.events.push({ t: 'respawn', player: p.id });
     }
   }
 
-  private safestSpawn(p: Player): { x: number; y: number } {
-    let best = this.arena.playerSpawns[0]!;
+  safestSpawn(p: Player): { x: number; y: number } {
+    let best = this.map.playerSpawns[0]!;
     let bestScore = -1;
-    for (const s of this.arena.playerSpawns) {
+    for (const s of this.map.playerSpawns) {
       let minD = Infinity;
       for (const q of this.players) {
         if (q.id === p.id || !q.alive) continue;
@@ -418,527 +566,440 @@ export class World {
     return best;
   }
 
-  // ---------------------------------------------------------------- movement
+  // ------------------------------------------------------------------ evolution
 
-  private collideStatic(r: Robot, radius: number): void {
-    for (const o of this.arena.obstacles) resolveCircleRect(r, radius, o);
-    r.x = clamp(r.x, radius, this.arena.width - radius);
-    r.y = clamp(r.y, radius, this.arena.height - radius);
+  /** Tier follows army size: immediate upgrades, delayed downgrades with hysteresis. */
+  handleEvolution(): void {
+    const tiers = CONFIG.tiers;
+    for (const p of this.players) {
+      const n = p.followerCount;
+      let t = p.tier;
+      while (t + 1 < tiers.length && n >= tiers[t + 1]!.min) t++;
+      if (t > p.tier) {
+        this.setTier(p, t);
+        p.tierDownSince = -1;
+        continue;
+      }
+      if (p.tier > 0 && n < tiers[p.tier]!.min - CONFIG.tierHysteresis) {
+        if (p.tierDownSince < 0) p.tierDownSince = this.tick;
+        else if (this.tick - p.tierDownSince >= secToTicks(CONFIG.tierDownDelaySec)) {
+          this.setTier(p, p.tier - 1);
+          p.tierDownSince = -1;
+        }
+      } else p.tierDownSince = -1;
+    }
   }
 
-  private moveCores(): void {
-    const k = 1 - Math.exp(-CONFIG.core.accel * DT);
+  setTier(p: Player, t: number): void {
+    if (t === p.tier) return;
+    const up = t > p.tier;
+    const c = this.core(p);
+    const spec = CONFIG.tiers[t]!;
+    const frac = c.maxHp > 0 ? c.hp / c.maxHp : 1;
+    p.tier = t;
+    c.maxHp = spec.hp;
+    c.hp = Math.max(1, Math.min(spec.hp, Math.round(spec.hp * frac + (up ? spec.hp * 0.15 : 0))));
+    c.radius = spec.radius;
+    c.changedTick = this.tick;
+    this.assignEscorts(p);
+    this.events.push({ t: 'evolve', player: p.id, tier: t, up });
+  }
+
+  /** Arm the first N workers of the army (tier perk). */
+  assignEscorts(p: Player): void {
+    let left = this.tierSpec(p).armedEscorts;
+    for (let i = 0; i < p.followerCount; i++) {
+      const u = this.byId.get(p.followers[i]!)!;
+      if (u.cls !== 'worker') continue;
+      u.armed = left > 0;
+      if (left > 0) left--;
+    }
+  }
+
+  // ------------------------------------------------------------------ movement
+
+  private moveCommanders(): void {
+    const k = 1 - Math.exp(-CONFIG.commander.accel * DT);
     for (const p of this.players) {
       if (!p.alive) continue;
       const c = this.core(p);
-      const sp = this.coreSpeed(p);
-      c.vx += (p.input.mx * sp - c.vx) * k;
-      c.vy += (p.input.my * sp - c.vy) * k;
+      const inp = p.input;
+      const aimMag = Math.hypot(inp.ax, inp.ay);
+      if (aimMag > 0.15) {
+        p.aimAngle = Math.atan2(inp.ay, inp.ax);
+        p.lastAimTick = this.tick;
+      }
+      if (this.isDashing(p)) {
+        c.vx = p.dashX * CONFIG.dash.speed;
+        c.vy = p.dashY * CONFIG.dash.speed;
+      } else {
+        const sp = this.commanderSpeed(p);
+        c.vx += (inp.mx * sp - c.vx) * k;
+        c.vy += (inp.my * sp - c.vy) * k;
+      }
       c.x += c.vx * DT;
       c.y += c.vy * DT;
-      this.collideStatic(c, CONFIG.robot.coreRadius);
+      this.statics.resolve(c, c.radius);
+      const speed = Math.hypot(c.vx, c.vy);
+      c.odo += speed * DT;
+      if (speed > 25) {
+        c.angle = Math.atan2(c.vy, c.vx);
+        p.lastMoveAngle = c.angle;
+      }
+      // Turret follows the aim stick; when idle it drifts back to the body heading.
+      if (this.tick - p.lastAimTick > secToTicks(1.2) && this.tick - p.lastFireTick > secToTicks(1.2)) p.aimAngle = c.angle;
+      c.aim = p.aimAngle;
     }
+  }
+
+  private updateFlowFields(): void {
+    // Staggered: one player's flow field per tick (cheap, ~2 ms worst case).
+    if (this.tick % 2 !== 0) return;
+    const n = this.players.length;
+    const p = this.players[(this.tick / 2) % n];
+    if (!p || !p.alive) return;
+    const c = this.core(p);
+    this.nav.flowField(c.x, c.y, this.flow[p.id]);
   }
 
   private moveFollowers(): void {
-    const gain = CONFIG.robot.followerGain;
-    const rad = CONFIG.robot.radius;
+    const regroupDist2 = CONFIG.units.regroupDist ** 2;
+    const regroupTicks = secToTicks(CONFIG.units.regroupAfterSec);
     for (const p of this.players) {
-      if (!p.alive || p.followerCount === 0) continue;
+      if (p.followerCount === 0) continue;
       const c = this.core(p);
-      const maxSp = this.coreSpeed(p) + CONFIG.robot.followerMaxSpeedBonus;
+      const maxSp = (p.alive ? this.commanderSpeed(p) || CONFIG.commander.baseSpeed : CONFIG.commander.baseSpeed) * CONFIG.units.followerCatchUpMult + CONFIG.units.followerSpeedBonus;
       for (let s = 0; s < p.followerCount; s++) {
-        const r = this.byId.get(p.slots[s]!)!;
-        const tx = clamp(c.x + SLOT_X[s]!, rad, this.arena.width - rad);
-        const ty = clamp(c.y + SLOT_Y[s]!, rad, this.arena.height - rad);
-        let vx = (tx - r.x) * gain;
-        let vy = (ty - r.y) * gain;
-        const m = Math.hypot(vx, vy);
-        if (m > maxSp) {
-          vx = (vx / m) * maxSp;
-          vy = (vy / m) * maxSp;
+        const u = this.byId.get(p.followers[s]!)!;
+        if (this.isStunned(u)) {
+          u.vx *= 0.8;
+          u.vy *= 0.8;
+        } else if (!p.alive) {
+          // Leaderless army holds position until the commander respawns.
+          u.vx *= 0.85;
+          u.vy *= 0.85;
+        } else {
+          let gx = u.tx;
+          let gy = u.ty;
+          if (!this.statics.walkable(u.x, u.y, gx, gy, u.radius - 2)) {
+            const stp = this.nav.flowStep(this.flow[p.id]!, u.x, u.y);
+            if (stp) {
+              gx = stp.x;
+              gy = stp.y;
+            }
+          }
+          let dx = gx - u.x;
+          let dy = gy - u.y;
+          const d = Math.hypot(dx, dy);
+          const spd = Math.min(maxSp * CONFIG.classes[u.cls].speed, d * 6);
+          if (d > 0.01) {
+            dx /= d;
+            dy /= d;
+          }
+          let vx = dx * spd;
+          let vy = dy * spd;
+          // Separation from friendly neighbours.
+          const sep = u.radius * 2.2;
+          this.grid.query(u.x, u.y, sep, (o, d2) => {
+            if (o === u || o.owner !== p.id || d2 < 1e-6) return;
+            const dd = Math.sqrt(d2);
+            const push = ((sep - dd) / sep) * 90;
+            vx += ((u.x - o.x) / dd) * push;
+            vy += ((u.y - o.y) / dd) * push;
+          });
+          u.vx = vx;
+          u.vy = vy;
         }
-        r.vx = vx;
-        r.vy = vy;
-        r.x += vx * DT;
-        r.y += vy * DT;
+        u.x += u.vx * DT;
+        u.y += u.vy * DT;
+        this.statics.resolve(u, u.radius);
+        const sp = Math.hypot(u.vx, u.vy);
+        u.odo += sp * DT;
+        if (sp > 15) u.angle = Math.atan2(u.vy, u.vx);
+        if (u.targetId < 0 && u.healId < 0) u.aim = u.angle;
+
+        // Anti-trap: a follower stranded far away for too long regroups near the commander.
+        if (p.alive && dist2(u.x, u.y, c.x, c.y) > regroupDist2) {
+          if (++u.farTicks > regroupTicks) {
+            const spot = this.freeSpotNear(c.x, c.y, 90);
+            u.x = u.px = spot.x;
+            u.y = u.py = spot.y;
+            u.farTicks = 0;
+          }
+        } else u.farTicks = 0;
       }
     }
+  }
+
+  /** A free position near (x, y), searched on the nav grid. */
+  freeSpotNear(x: number, y: number, spread: number): { x: number; y: number } {
+    for (let i = 0; i < 12; i++) {
+      const a = this.rng.range(0, Math.PI * 2);
+      const r = this.rng.range(20, spread);
+      const px = x + Math.cos(a) * r;
+      const py = y + Math.sin(a) * r;
+      if (this.statics.isFree(px, py, 13) && this.statics.walkable(x, y, px, py, 6)) return { x: px, y: py };
+    }
+    const n = this.nav.nearest(x, y);
+    return n >= 0 ? { x: this.nav.nx[n]!, y: this.nav.ny[n]! } : { x, y };
   }
 
   private moveNeutrals(): void {
-    const sp = CONFIG.robot.neutralSpeed;
-    const rad = CONFIG.robot.radius;
+    const sp = CONFIG.units.neutralSpeed;
     const k = 1 - Math.exp(-3 * DT);
-    for (const r of this.robots) {
-      if (r.role !== 'neutral' || !r.active) continue;
-      if (this.tick < r.stunUntil) {
-        r.vx *= 0.9;
-        r.vy *= 0.9;
+    for (const u of this.units) {
+      if (u.role !== 'neutral' || !u.active) continue;
+      if (this.isStunned(u)) {
+        u.vx *= 0.9;
+        u.vy *= 0.9;
       } else {
-        r.wanderAngle += this.rng.range(-0.3, 0.3);
-        r.vx += (Math.cos(r.wanderAngle) * sp - r.vx) * k;
-        r.vy += (Math.sin(r.wanderAngle) * sp - r.vy) * k;
+        const d = Math.hypot(u.gx - u.x, u.gy - u.y);
+        if (d < 18 || u.stuckTicks > 30) this.pickWanderGoal(u);
+        const dd = Math.hypot(u.gx - u.x, u.gy - u.y) || 1;
+        const s = sp * CONFIG.classes[u.cls].speed;
+        u.vx += (((u.gx - u.x) / dd) * s - u.vx) * k;
+        u.vy += (((u.gy - u.y) / dd) * s - u.vy) * k;
       }
-      r.x += r.vx * DT;
-      r.y += r.vy * DT;
-      const bx = r.x;
-      const by = r.y;
-      this.collideStatic(r, rad);
-      if (bx !== r.x || by !== r.y) r.wanderAngle += Math.PI * 0.75;
+      const bx = u.x;
+      const by = u.y;
+      u.x += u.vx * DT;
+      u.y += u.vy * DT;
+      this.statics.resolve(u, u.radius);
+      const moved = Math.hypot(u.x - bx, u.y - by);
+      u.stuckTicks = moved < 0.3 && !this.isStunned(u) ? u.stuckTicks + 1 : 0;
+      u.odo += moved;
+      if (moved > 0.4) u.angle = Math.atan2(u.y - by, u.x - bx);
+      u.aim = u.angle;
     }
   }
 
-  private rebuildGrid(): void {
-    this.grid.clear();
-    for (const r of this.robots) if (r.active) this.grid.insert(r);
+  private pickWanderGoal(u: Unit): void {
+    for (let i = 0; i < 8; i++) {
+      const a = this.rng.range(0, Math.PI * 2);
+      const r = this.rng.range(80, 260);
+      const gx = clamp(u.x + Math.cos(a) * r, 30, this.map.width - 30);
+      const gy = clamp(u.y + Math.sin(a) * r, 30, this.map.height - 30);
+      if (this.statics.walkable(u.x, u.y, gx, gy, u.radius)) {
+        u.gx = gx;
+        u.gy = gy;
+        u.stuckTicks = 0;
+        return;
+      }
+    }
+    u.gx = u.x + this.rng.range(-40, 40);
+    u.gy = u.y + this.rng.range(-40, 40);
+    u.stuckTicks = 0;
   }
 
-  // ---------------------------------------------------------------- network ops
+  rebuildGrid(): void {
+    this.grid.clear();
+    for (const u of this.units) if (u.active) this.grid.insert(u);
+  }
 
-  private addFollower(p: Player, r: Robot): boolean {
-    if (p.followerCount >= MAX_SLOTS) return false;
-    r.role = 'follower';
-    r.owner = p.id;
-    r.slot = p.followerCount;
-    p.slots[r.slot] = r.id;
+  // ------------------------------------------------------------------ army management
+
+  addFollower(p: Player, u: Unit): boolean {
+    if (p.followerCount >= CONFIG.neutrals.maxRobots) return false;
+    u.role = 'follower';
+    u.owner = p.id;
+    u.slot = p.followerCount;
+    p.followers[p.followerCount] = u.id;
     p.followerCount++;
-    p.kindCounts[r.kind]++;
-    r.connectBy = -1;
-    r.connectProgress = 0;
-    r.stunUntil = 0;
-    r.changedTick = this.tick;
+    p.classCounts[u.cls]++;
+    u.connectBy = -1;
+    u.connectProgress = 0;
+    u.stunUntil = 0;
+    u.targetId = -1;
+    u.healId = -1;
+    u.link = p.coreId;
+    u.changedTick = this.tick;
+    u.armed = false;
+    this.assignEscorts(p);
     return true;
   }
 
-  /** Remove a follower keeping slots compact: the last follower fills the hole. */
-  private removeFollower(p: Player, r: Robot): void {
-    const s = r.slot;
+  /** Keep the follower list compact: the last follower fills the hole. */
+  removeFollower(p: Player, u: Unit): void {
+    const s = u.slot;
     const last = p.followerCount - 1;
-    if (s < 0 || s > last || p.slots[s] !== r.id) throw new Error(`removeFollower: robot ${r.id} not in player ${p.id}`);
+    if (s < 0 || s > last || p.followers[s] !== u.id) throw new Error(`removeFollower: unit ${u.id} not in player ${p.id}`);
     if (s !== last) {
-      const moved = this.byId.get(p.slots[last]!)!;
-      p.slots[s] = moved.id;
+      const moved = this.byId.get(p.followers[last]!)!;
+      p.followers[s] = moved.id;
       moved.slot = s;
     }
-    p.slots[last] = -1;
+    p.followers.length = last;
     p.followerCount--;
-    p.kindCounts[r.kind]--;
-    r.slot = -1;
+    p.classCounts[u.cls]--;
+    u.slot = -1;
+    const wasArmed = u.armed;
+    u.armed = false;
+    for (let i = 0; i < p.followerCount; i++) {
+      const f = this.byId.get(p.followers[i]!)!;
+      if (f.link === u.id) f.link = p.coreId;
+    }
+    if (wasArmed) this.assignEscorts(p);
   }
 
-  private makeNeutral(r: Robot, stunTicks: number, vx: number, vy: number): void {
-    r.role = 'neutral';
-    r.owner = NEUTRAL;
-    r.slot = -1;
-    r.connectBy = -1;
-    r.connectProgress = 0;
-    r.stunUntil = this.tick + stunTicks;
-    r.vx = vx;
-    r.vy = vy;
-    r.changedTick = this.tick;
+  makeNeutral(u: Unit, stunTicks: number, vx: number, vy: number): void {
+    u.role = 'neutral';
+    u.owner = NEUTRAL;
+    u.slot = -1;
+    u.link = -1;
+    u.connectBy = -1;
+    u.connectProgress = 0;
+    u.stunUntil = this.tick + stunTicks;
+    u.vx = vx;
+    u.vy = vy;
+    u.targetId = -1;
+    u.healId = -1;
+    u.armed = false;
+    u.gx = u.x;
+    u.gy = u.y;
+    u.changedTick = this.tick;
   }
 
-  // ---------------------------------------------------------------- recruitment
+  /** Spawn n new followers for p around (x, y) (rewards, factories). */
+  spawnFollowersFor(p: Player, n: number, x: number, y: number, cls?: UnitClass): Unit[] {
+    const out: Unit[] = [];
+    for (let i = 0; i < n && this.units.length < CONFIG.neutrals.maxRobots; i++) {
+      const spot = this.freeSpotNear(x, y, 80);
+      const u = this.createUnit(cls ?? this.pickClass(), spot.x, spot.y);
+      this.addFollower(p, u);
+      out.push(u);
+    }
+    return out;
+  }
 
-  private readonly candBy = new Map<number, { p: number; d2: number }>();
+  private cleanupDead(): void {
+    let dead = false;
+    for (const u of this.units) {
+      if (u.role === 'dead') {
+        dead = true;
+        this.byId.delete(u.id);
+      }
+    }
+    if (dead) this.units = this.units.filter((u) => u.role !== 'dead');
+  }
 
-  private handleConnections(): void {
-    const cand = this.candBy;
+  // ------------------------------------------------------------------ recruitment
+
+  private readonly cand = new Map<number, { p: number; d2: number }>();
+
+  private handleRecruitment(): void {
+    const cand = this.cand;
     cand.clear();
-    for (const p of this.players) {
-      if (!p.alive || p.followerCount >= MAX_SLOTS) continue;
-      const c = this.core(p);
-      const radius = this.connectRadius(p);
-      this.grid.query(c.x, c.y, radius, (r, d2) => {
-        if (r.role !== 'neutral' || this.tick < r.stunUntil) return;
-        const cur = cand.get(r.id);
-        if (!cur || d2 < cur.d2 || (d2 === cur.d2 && p.id < cur.p)) cand.set(r.id, { p: p.id, d2 });
-      });
-    }
-    for (const r of this.robots) {
-      if (r.role !== 'neutral') continue;
-      const c = cand.get(r.id);
-      if (!c) {
-        if (r.connectProgress > 0) r.connectProgress = Math.max(0, r.connectProgress - DT * 3);
-        if (r.connectProgress === 0) r.connectBy = -1;
-        continue;
-      }
-      const p = this.players[c.p]!;
-      if (r.connectBy !== p.id) {
-        r.connectBy = p.id;
-        r.connectProgress = 0;
-      }
-      r.connectProgress += DT / this.connectTimeSec(p);
-      if (r.connectProgress >= 1 && this.addFollower(p, r)) {
-        p.stats.captured++;
-        this.events.push({ t: 'connect', robot: r.id, player: p.id });
-      }
-    }
-  }
-
-  // ---------------------------------------------------------------- infection
-
-  private handleInfections(): void {
-    const reach = this.infectReach();
-    const completions: Player[] = [];
-
-    for (const a of this.players) {
-      if (!a.alive || this.isShielded(a)) {
-        a.infectTarget = -1;
-        a.infectProgress = 0;
-        continue;
-      }
-      const c = this.core(a);
-      let target: Robot | null = null;
-      let bestD2 = Infinity;
-      this.grid.query(c.x, c.y, reach, (r, d2) => {
-        if (r.role !== 'follower' || r.owner === a.id || r.owner === NEUTRAL) return;
-        if (this.tick < r.immuneUntil) return;
-        if (d2 < bestD2 || (d2 === bestD2 && target && r.id < target.id)) {
-          bestD2 = d2;
-          target = r;
-        }
-      });
-      const t = target as Robot | null;
-      if (!t) {
-        a.infectTarget = -1;
-        a.infectProgress = 0;
-        continue;
-      }
-      if (a.infectTarget !== t.id) {
-        a.infectTarget = t.id;
-        a.infectProgress = 0;
-      }
-      const defender = this.players[t.owner]!;
-      if (this.isShielded(defender)) {
-        if (a.infectProgress > 0.25) {
-          defender.stats.defenses++;
-          this.events.push({ t: 'defense', player: defender.id });
-        }
-        a.infectProgress = 0;
-        continue;
-      }
-      const time = CONFIG.infect.timeSec * (t.kind === 'shield' ? CONFIG.kinds.shield.infectTimeMult : 1);
-      a.infectProgress += DT / time;
-      if (a.infectProgress >= 1) {
-        if (a.energy >= CONFIG.infect.cost) completions.push(a);
-        else {
-          a.infectProgress = 1;
-          if (this.tick % CONFIG.tickRate === 0) this.events.push({ t: 'lowEnergy', player: a.id });
-        }
-      }
-    }
-
-    if (completions.length === 0) return;
-    // Simultaneous attempts on the same robot: highest progress wins, then lowest id.
-    completions.sort((x, y) => y.infectProgress - x.infectProgress || x.id - y.id);
-    const claimed = new Set<number>();
-    for (const a of completions) {
-      const t = this.byId.get(a.infectTarget);
-      a.infectProgress = 0;
-      a.infectTarget = -1;
-      if (!t || claimed.has(t.id)) continue;
-      if (t.role !== 'follower' || t.owner === a.id || t.owner === NEUTRAL) continue;
-      if (this.tick < t.immuneUntil || !a.alive) continue;
-      claimed.add(t.id);
-      this.convert(t, a);
-    }
-  }
-
-  /** Convert an enemy follower to the attacker, with a capped chain reaction. */
-  private convert(t: Robot, a: Player): void {
-    const d = this.players[t.owner]!;
-    if (!this.spend(a, CONFIG.infect.cost)) return;
-
-    const chainIds: number[] = [];
-    if (this.tick >= a.chainReadyAt) {
-      const ch = CONFIG.chain;
-      const queue: { slot: number; x: number; y: number; depth: number }[] = [{ slot: t.slot, x: t.x, y: t.y, depth: 0 }];
-      const range2 = ch.range * ch.range;
-      while (queue.length > 0 && chainIds.length < ch.maxTotal) {
-        const node = queue.shift()!;
-        let taken = 0;
-        for (const cs of childrenOfSlot(node.slot)) {
-          if (chainIds.length >= ch.maxTotal || (node.depth === 0 && taken >= ch.maxDirect)) break;
-          if (cs >= d.followerCount) continue;
-          const cr = this.byId.get(d.slots[cs]!)!;
-          if (cr.kind === 'shield' || this.tick < cr.immuneUntil) continue;
-          if (dist2(cr.x, cr.y, node.x, node.y) > range2) continue;
-          chainIds.push(cr.id);
-          taken++;
-          queue.push({ slot: cs, x: cr.x, y: cr.y, depth: node.depth + 1 });
-        }
-      }
-    }
-
-    const immune = this.tick + secToTicks(CONFIG.infect.immunitySec);
-    this.removeFollower(d, t);
-    this.addFollower(a, t);
-    t.immuneUntil = immune;
-    a.stats.converted++;
-    d.stats.lost++;
-    this.events.push({ t: 'convert', robot: t.id, from: d.id, to: a.id });
-
-    let chained = 0;
-    for (const id of chainIds) {
-      const cr = this.byId.get(id)!;
-      if (cr.owner !== d.id || cr.role !== 'follower') continue;
-      this.removeFollower(d, cr);
-      d.stats.lost++;
-      chained++;
-      if (this.spend(a, CONFIG.chain.energyPerRobot) && this.addFollower(a, cr)) {
-        cr.immuneUntil = immune;
-        a.stats.converted++;
-        this.events.push({ t: 'convert', robot: cr.id, from: d.id, to: a.id });
-      } else {
-        const ang = Math.atan2(cr.y - t.y, cr.x - t.x);
-        this.makeNeutral(cr, secToTicks(CONFIG.neutrals.stunSec), Math.cos(ang) * 120, Math.sin(ang) * 120);
-        this.events.push({ t: 'drop', robot: cr.id, from: d.id });
-      }
-    }
-    if (chained > 0) {
-      a.chainReadyAt = this.tick + secToTicks(CONFIG.chain.cooldownSec);
-      a.stats.bestChain = Math.max(a.stats.bestChain, chained + 1);
-      this.events.push({ t: 'chain', player: a.id, count: chained + 1, x: t.x, y: t.y });
-    }
-  }
-
-  // ---------------------------------------------------------------- core crash
-
-  private handleCrashes(): void {
-    const reach = CONFIG.robot.coreRadius * 2 + 10;
-    const reach2 = reach * reach;
-    for (const d of this.players) {
-      if (!d.alive) continue;
-      const dc = this.core(d);
-      let attacker: Player | null = null;
-      let bestD2 = Infinity;
-      for (const a of this.players) {
-        if (a.id === d.id || !a.alive || this.isShielded(a)) continue;
-        if (a.followerCount < d.followerCount + CONFIG.crash.sizeAdvantage) continue;
-        const ac = this.core(a);
-        const d2 = dist2(ac.x, ac.y, dc.x, dc.y);
-        if (d2 <= reach2 && d2 < bestD2) {
-          bestD2 = d2;
-          attacker = a;
-        }
-      }
-      if (attacker && this.isShielded(d)) {
-        if (d.crashProgress > 0.3) {
-          d.stats.defenses++;
-          this.events.push({ t: 'defense', player: d.id });
-        }
-        d.crashProgress = 0;
-        d.crashBy = -1;
-      } else if (attacker) {
-        if (d.crashBy !== attacker.id) {
-          d.crashBy = attacker.id;
-          d.crashProgress = 0;
-        }
-        d.crashProgress += DT / CONFIG.crash.timeSec;
-        if (d.crashProgress >= 1) this.crashCore(d, attacker);
-      } else {
-        d.crashProgress = Math.max(0, d.crashProgress - DT * 2);
-        if (d.crashProgress === 0) d.crashBy = -1;
-      }
-    }
-  }
-
-  private crashCore(d: Player, a: Player): void {
-    const c = this.core(d);
-    const lost = d.followerCount;
-    const ids = d.slots.slice(0, d.followerCount);
-    const stun = secToTicks(CONFIG.crash.scatterStunSec);
-    for (const id of ids) {
-      const r = this.byId.get(id)!;
-      const ang = Math.atan2(r.y - c.y, r.x - c.x) + this.rng.range(-0.4, 0.4);
-      const sp = CONFIG.crash.scatterSpeed * this.rng.range(0.5, 1);
-      r.slot = -1;
-      this.makeNeutral(r, stun, Math.cos(ang) * sp, Math.sin(ang) * sp);
-      this.events.push({ t: 'drop', robot: r.id, from: d.id });
-    }
-    d.slots.fill(-1);
-    d.followerCount = 0;
-    d.kindCounts = emptyKindCounts();
-    d.alive = false;
-    d.respawnAtTick = this.tick + secToTicks(CONFIG.crash.respawnSec);
-    d.infectTarget = -1;
-    d.infectProgress = 0;
-    d.crashBy = -1;
-    d.crashProgress = 0;
-    d.shieldUntil = 0;
-    d.boostUntil = 0;
-    d.stats.crashesTaken++;
-    d.stats.lost += lost;
-    a.stats.crashesDealt++;
-    c.active = false;
-    c.vx = c.vy = 0;
-    c.changedTick = this.tick;
-    this.events.push({ t: 'crash', victim: d.id, by: a.id, x: c.x, y: c.y, lost });
-  }
-
-  // ---------------------------------------------------------------- energy
-
-  private handleEnergy(): void {
-    const e = CONFIG.energy;
-    const surge = this.tick < this.surgeUntil ? CONFIG.events.surge.regenMult : 1;
+    const r = CONFIG.recruit.radius;
     for (const p of this.players) {
       if (!p.alive) continue;
       const c = this.core(p);
-      let regen = e.regenPerSec;
-      for (const pad of this.arena.pads) {
+      this.grid.query(c.x, c.y, r + c.radius, (u, d2) => {
+        if (u.role !== 'neutral' || u.cls === 'golden' || this.isStunned(u)) return;
+        const cur = cand.get(u.id);
+        if (!cur || d2 < cur.d2 || (d2 === cur.d2 && p.id < cur.p)) cand.set(u.id, { p: p.id, d2 });
+      });
+    }
+    for (const u of this.units) {
+      if (u.role !== 'neutral') continue;
+      const c = cand.get(u.id);
+      if (!c) {
+        if (u.connectProgress > 0) u.connectProgress = Math.max(0, u.connectProgress - DT * 3);
+        if (u.connectProgress === 0) u.connectBy = -1;
+        continue;
+      }
+      const p = this.players[c.p]!;
+      if (u.connectBy !== p.id) {
+        u.connectBy = p.id;
+        u.connectProgress = 0;
+      }
+      u.connectProgress += DT / this.connectTimeSec(p);
+      if (u.connectProgress >= 1 && this.addFollower(p, u)) {
+        p.stats.recruited++;
+        this.events.push({ t: 'recruit', unit: u.id, player: p.id });
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------ energy & health
+
+  private handleEnergy(): void {
+    const e = CONFIG.energy;
+    for (const p of this.players) {
+      if (!p.alive) continue;
+      const c = this.core(p);
+      let regen = e.regenPerSec + energyBonus(this, p);
+      for (const pad of this.map.pads) {
         if (dist2(c.x, c.y, pad.x, pad.y) <= pad.r * pad.r) {
           regen += e.padRegenPerSec;
           break;
         }
       }
-      p.energy = clamp(p.energy + regen * surge * DT, 0, e.max);
-    }
-  }
-
-  // ---------------------------------------------------------------- spawning
-
-  private neutralCount(): number {
-    let n = 0;
-    for (const r of this.robots) if (r.role === 'neutral') n++;
-    return n;
-  }
-
-  private pickKind(): RobotKind {
-    const w = CONFIG.neutrals.kindWeights;
-    return this.rng.weighted(ROBOT_KINDS, ROBOT_KINDS.map((k) => w[k]));
-  }
-
-  private spawnNeutralRandom(): void {
-    const pad = 60;
-    for (let tries = 0; tries < 20; tries++) {
-      const x = this.rng.range(pad, this.arena.width - pad);
-      const y = this.rng.range(pad, this.arena.height - pad);
-      const blocked = this.arena.obstacles.some((o) => x > o.x - 14 && x < o.x + o.w + 14 && y > o.y - 14 && y < o.y + o.h + 14);
-      const nearCore = this.players.some((p) => dist2(this.core(p).x, this.core(p).y, x, y) < 200 * 200);
-      if (!blocked && !nearCore) {
-        this.createRobot(this.pickKind(), x, y);
-        return;
+      p.energy = clamp(p.energy + regen * DT, 0, e.max);
+      if (this.tick - p.lastDamageTick > secToTicks(CONFIG.commander.regenDelaySec) && c.hp < c.maxHp) {
+        c.hp = Math.min(c.maxHp, c.hp + CONFIG.commander.regenPerSec * DT);
       }
     }
   }
 
+  // ------------------------------------------------------------------ spawning
+
+  neutralCount(): number {
+    let n = 0;
+    for (const u of this.units) if (u.role === 'neutral') n++;
+    return n;
+  }
+
+  pickClass(): UnitClass {
+    const cls = UNIT_CLASSES.filter((c) => CONFIG.classes[c].spawnWeight > 0);
+    return this.rng.weighted(cls, cls.map((c) => CONFIG.classes[c].spawnWeight));
+  }
+
+  private spawnNeutral(initial: boolean): Unit | null {
+    const sp = this.map.spawners;
+    let s = sp[0]!;
+    if (initial) s = this.rng.pick(sp);
+    else {
+      const lead = this.leader();
+      const lc = lead && lead.alive ? this.core(lead) : null;
+      const weights = sp.map((q) => {
+        let w = 1;
+        if (lc) w += Math.sqrt(dist2(q.x, q.y, lc.x, lc.y)) / 600;
+        for (const p of this.players) {
+          if (!p.alive) continue;
+          const c = this.core(p);
+          if (dist2(q.x, q.y, c.x, c.y) < 200 * 200) w *= 0.15;
+        }
+        return w;
+      });
+      s = this.rng.weighted(sp, weights);
+    }
+    const spot = this.freeSpotNear(s.x, s.y, initial ? 160 : 60);
+    const u = this.createUnit(this.pickClass(), spot.x, spot.y);
+    u.gx = u.x;
+    u.gy = u.y;
+    if (!initial) u.stunUntil = this.tick + secToTicks(0.4);
+    return u;
+  }
+
   private handleSpawning(): void {
-    const n = this.neutrals();
-    const target = this.frenzy ? n.frenzyTarget : n.target;
-    const rate = this.frenzy ? n.frenzySpawnPerSec : n.spawnPerSec;
+    const n = CONFIG.neutrals;
+    const target = this.finalAssault ? n.finalTarget : n.target;
+    const rate = this.finalAssault ? n.finalSpawnPerSec : n.spawnPerSec;
     const cap = n.maxRobots - n.eventReserve;
-    if (this.neutralCount() >= target || this.robots.length >= cap) {
+    if (this.neutralCount() >= target || this.units.length >= cap) {
       this.spawnAcc = 0;
       return;
     }
     this.spawnAcc += rate * DT;
-    while (this.spawnAcc >= 1 && this.robots.length < cap) {
+    while (this.spawnAcc >= 1 && this.units.length < cap) {
       this.spawnAcc -= 1;
-      this.spawnAtSpawner();
+      this.spawnNeutral(false);
     }
   }
 
-  private neutrals(): typeof CONFIG.neutrals {
-    return CONFIG.neutrals;
-  }
+  // ------------------------------------------------------------------ diagnostics
 
-  /** Spawners far from the leader are favoured; spawners next to a core are avoided. */
-  private spawnAtSpawner(): void {
-    const lead = this.leader();
-    const lc = lead && lead.alive ? this.core(lead) : null;
-    const weights = this.arena.spawners.map((s) => {
-      let w = 1;
-      if (lc) w += Math.sqrt(dist2(s.x, s.y, lc.x, lc.y)) / 500;
-      for (const p of this.players) {
-        if (!p.alive) continue;
-        const c = this.core(p);
-        if (dist2(s.x, s.y, c.x, c.y) < 150 * 150) w *= 0.15;
-      }
-      return w;
-    });
-    const s = this.rng.weighted(this.arena.spawners, weights);
-    const r = this.createRobot(this.pickKind(), s.x + this.rng.range(-20, 20), s.y + this.rng.range(-20, 20));
-    r.stunUntil = this.tick + secToTicks(0.4);
-  }
-
-  // ---------------------------------------------------------------- arena events
-
-  private handleArenaEvents(): void {
-    const ev = CONFIG.events;
-    if (!this.arenaEvent) {
-      if (this.tick < this.nextEventTick) return;
-      if (this.tick > this.endTick - secToTicks(12)) {
-        this.nextEventTick = Infinity;
-        return;
-      }
-      const types: ArenaEventType[] = ['migration', 'surge', 'rareDrop'];
-      const weights = types.map((t) => (t === this.lastEventType ? 0.2 : t === 'migration' ? 1.4 : 1));
-      const type = this.rng.weighted(types, weights);
-      // Favour nodes far from the leader so events don't systematically feed the strongest.
-      const lead = this.leader();
-      const lc = lead && lead.alive ? this.core(lead) : null;
-      const node = this.rng.weighted(
-        this.arena.eventNodes,
-        this.arena.eventNodes.map((n) => (lc ? Math.pow(Math.sqrt(dist2(n.x, n.y, lc.x, lc.y)) / 300, 2) + 0.3 : 1)),
-      );
-      const duration = type === 'migration' ? ev.migration.durationSec : type === 'surge' ? ev.surge.durationSec : ev.rareDrop.durationSec;
-      const startTick = this.tick + secToTicks(ev.warningSec);
-      this.arenaEvent = {
-        type,
-        x: node.x,
-        y: node.y,
-        phase: 'warning',
-        warnTick: this.tick,
-        startTick,
-        endTick: startTick + secToTicks(duration),
-        spawned: 0,
-      };
-      this.lastEventType = type;
-      this.events.push({ t: 'arenaWarn', type, x: node.x, y: node.y });
-      return;
-    }
-
-    const a = this.arenaEvent;
-    if (a.phase === 'warning') {
-      if (this.tick < a.startTick) return;
-      a.phase = 'active';
-      this.events.push({ t: 'arenaStart', type: a.type, x: a.x, y: a.y });
-      if (a.type === 'surge') this.surgeUntil = a.endTick;
-      if (a.type === 'rareDrop') {
-        const rare: RobotKind[] = ['speed', 'shield', 'magnet'];
-        for (let i = 0; i < ev.rareDrop.count && this.robots.length < CONFIG.neutrals.maxRobots; i++) {
-          this.burstSpawn(a, this.rng.pick(rare));
-        }
-      }
-    }
-    if (a.type === 'migration') {
-      const total = a.endTick - a.startTick;
-      const want = Math.min(ev.migration.count, Math.ceil(((this.tick - a.startTick + 1) / total) * ev.migration.count));
-      while (a.spawned < want && this.robots.length < CONFIG.neutrals.maxRobots) this.burstSpawn(a, this.pickKind());
-    }
-    if (this.tick >= a.endTick) {
-      this.events.push({ t: 'arenaEnd', type: a.type });
-      this.arenaEvent = null;
-      this.nextEventTick = this.tick + secToTicks(this.rng.range(ev.minGapSec, ev.maxGapSec));
-    }
-  }
-
-  private burstSpawn(a: ArenaEvent, kind: RobotKind): void {
-    const ang = this.rng.range(0, Math.PI * 2);
-    const r = this.createRobot(kind, a.x, a.y);
-    const sp = this.rng.range(70, 150);
-    r.vx = Math.cos(ang) * sp;
-    r.vy = Math.sin(ang) * sp;
-    r.stunUntil = this.tick + secToTicks(0.5);
-    this.collideStatic(r, CONFIG.robot.radius);
-    a.spawned++;
-  }
-
-  // ---------------------------------------------------------------- diagnostics
-
-  /** Compact deterministic fingerprint of the state (desync detection, tests). */
+  /** Deterministic fingerprint of the state (desync detection, tests). */
   hash(): string {
     let h = 0x811c9dc5;
     const mix = (v: number): void => {
@@ -946,67 +1007,62 @@ export class World {
       h = Math.imul(h, 0x01000193) >>> 0;
     };
     mix(this.tick);
-    for (const r of this.robots) {
-      mix(r.id);
-      mix(r.owner + 1);
-      mix(Math.round(r.x * 10));
-      mix(Math.round(r.y * 10));
+    for (const u of this.units) {
+      mix(u.id);
+      mix(u.owner + 1);
+      mix(Math.round(u.x * 10));
+      mix(Math.round(u.y * 10));
+      mix(Math.round(u.hp * 10));
     }
     for (const p of this.players) {
       mix(Math.round(p.energy * 100));
       mix(p.followerCount);
+      mix(p.tier);
     }
+    for (const b of this.buildings) mix(b.owner + 1);
     return h.toString(16);
   }
 
-  /** Returns a list of violated invariants (empty when the state is valid). */
+  /** Violated invariants (empty when the state is valid). */
   checkInvariants(): string[] {
     const errors: string[] = [];
     const seen = new Set<number>();
-    if (this.robots.length > CONFIG.neutrals.maxRobots) errors.push(`robot cap exceeded: ${this.robots.length}`);
+    if (this.units.length > CONFIG.neutrals.maxRobots + 10) errors.push(`unit cap exceeded: ${this.units.length}`);
     for (const p of this.players) {
       if (!Number.isFinite(p.energy) || p.energy < 0 || p.energy > CONFIG.energy.max) errors.push(`player ${p.id} energy ${p.energy}`);
+      if (p.tier < 0 || p.tier >= CONFIG.tiers.length) errors.push(`player ${p.id} tier ${p.tier}`);
       const core = this.byId.get(p.coreId);
-      if (!core || core.role !== 'core' || core.owner !== p.id) errors.push(`player ${p.id} core invalid`);
-      if (core && core.active !== p.alive) errors.push(`player ${p.id} core active/alive mismatch`);
-      const counts = emptyKindCounts();
-      for (let s = 0; s < MAX_SLOTS; s++) {
-        const id = p.slots[s]!;
-        if (s >= p.followerCount) {
-          if (id !== -1) errors.push(`player ${p.id} slot ${s} should be empty`);
-          continue;
-        }
-        const r = this.byId.get(id);
-        if (!r) {
-          errors.push(`player ${p.id} slot ${s} unknown robot ${id}`);
-          continue;
-        }
-        if (seen.has(id)) errors.push(`robot ${id} owned twice`);
-        seen.add(id);
-        if (r.owner !== p.id || r.role !== 'follower' || r.slot !== s) errors.push(`robot ${id} ownership mismatch`);
-        counts[r.kind]++;
+      if (!core || core.role !== 'commander' || core.owner !== p.id) errors.push(`player ${p.id} commander invalid`);
+      else {
+        if (core.active !== p.alive) errors.push(`player ${p.id} commander active/alive mismatch`);
+        if (p.alive && (core.hp <= 0 || core.hp > core.maxHp + 1e-6)) errors.push(`player ${p.id} hp ${core.hp}/${core.maxHp}`);
       }
-      for (const k of ROBOT_KINDS) if (counts[k] !== p.kindCounts[k]) errors.push(`player ${p.id} kindCounts.${k}`);
+      if (p.followers.length !== p.followerCount) errors.push(`player ${p.id} follower list length`);
+      const counts = emptyClassCounts();
+      for (let s = 0; s < p.followerCount; s++) {
+        const id = p.followers[s]!;
+        const u = this.byId.get(id);
+        if (!u) {
+          errors.push(`player ${p.id} slot ${s} unknown unit ${id}`);
+          continue;
+        }
+        if (seen.has(id)) errors.push(`unit ${id} owned twice`);
+        seen.add(id);
+        if (u.owner !== p.id || u.role !== 'follower' || u.slot !== s) errors.push(`unit ${id} ownership mismatch`);
+        counts[u.cls]++;
+      }
+      for (const k of UNIT_CLASSES) if (counts[k] !== p.classCounts[k]) errors.push(`player ${p.id} classCounts.${k}`);
     }
-    for (const r of this.robots) {
-      if (r.owner < NEUTRAL || r.owner >= this.players.length) errors.push(`robot ${r.id} bad owner ${r.owner}`);
-      if (r.role === 'follower' && !seen.has(r.id)) errors.push(`follower ${r.id} not in any slot list`);
-      if (r.role === 'neutral' && (r.owner !== NEUTRAL || r.slot !== -1)) errors.push(`neutral ${r.id} inconsistent`);
-      if (!Number.isFinite(r.x) || !Number.isFinite(r.y)) errors.push(`robot ${r.id} NaN position`);
+    for (const u of this.units) {
+      if (u.owner < NEUTRAL || u.owner >= this.players.length) errors.push(`unit ${u.id} bad owner ${u.owner}`);
+      if (u.role === 'follower' && !seen.has(u.id)) errors.push(`follower ${u.id} not in any list`);
+      if (u.role === 'neutral' && (u.owner !== NEUTRAL || u.slot !== -1)) errors.push(`neutral ${u.id} inconsistent`);
+      if (u.role === 'dead') errors.push(`dead unit ${u.id} not cleaned`);
+      if (!Number.isFinite(u.x) || !Number.isFinite(u.y)) errors.push(`unit ${u.id} NaN position`);
+      if (u.active && u.role !== 'commander' && (u.hp <= 0 || u.hp > u.maxHp + 1e-6)) errors.push(`unit ${u.id} hp ${u.hp}`);
     }
     return errors;
   }
-
-  /** Testing hook: run a callback with privileged access to internals. */
-  debug(): {
-    addFollower: (p: Player, r: Robot) => boolean;
-    spawnNeutral: (kind: RobotKind, x: number, y: number) => Robot;
-    convert: (t: Robot, a: Player) => void;
-  } {
-    return {
-      addFollower: (p, r) => this.addFollower(p, r),
-      spawnNeutral: (kind, x, y) => this.createRobot(kind, x, y),
-      convert: (t, a) => this.convert(t, a),
-    };
-  }
 }
+
+export { killCommander };

@@ -1,4 +1,4 @@
-import type { Robot } from '../shared/types.ts';
+import type { Unit as Robot } from '../shared/types.ts';
 
 /**
  * Uniform spatial hash grid. Rebuilt every tick (cheap for a few hundred

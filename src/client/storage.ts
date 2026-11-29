@@ -2,9 +2,12 @@ import type { Lang } from './strings.ts';
 
 export interface Settings {
   sound: boolean;
+  volume: number;
   haptics: boolean;
   reducedFx: boolean;
   colorblind: boolean;
+  swapSticks: boolean;
+  fireThreshold: number;
   lang: Lang;
 }
 
@@ -15,11 +18,11 @@ export interface Profile {
   wins: number;
   bestNetwork: number;
   totalCaptured: number;
-  totalConverted: number;
+  totalStolen: number;
 }
 
-const SETTINGS_KEY = 'botinvasion.settings.v1';
-const PROFILE_KEY = 'botinvasion.profile.v1';
+const SETTINGS_KEY = 'botinvasion.settings.v2';
+const PROFILE_KEY = 'botinvasion.profile.v2';
 
 function read<T>(key: string, fallback: T): T {
   try {
@@ -48,7 +51,7 @@ export function defaultLang(): Lang {
 }
 
 export function loadSettings(): Settings {
-  return read<Settings>(SETTINGS_KEY, { sound: true, haptics: true, reducedFx: false, colorblind: false, lang: defaultLang() });
+  return read<Settings>(SETTINGS_KEY, { sound: true, volume: 0.7, haptics: true, reducedFx: false, colorblind: false, swapSticks: false, fireThreshold: 0.35, lang: defaultLang() });
 }
 
 export function saveSettings(s: Settings): void {
@@ -63,7 +66,7 @@ export function loadProfile(): Profile {
     wins: 0,
     bestNetwork: 0,
     totalCaptured: 0,
-    totalConverted: 0,
+    totalStolen: 0,
   });
 }
 
