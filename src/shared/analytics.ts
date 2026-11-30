@@ -1,7 +1,10 @@
 /**
  * Analytics event schema + metric computations (shared by client and server).
- * Anonymous by design: a random install id, no names, no device fingerprint.
- * The server keeps aggregates in memory (and optionally a JSONL file); no
+ * PSEUDONYMOUS, not anonymous: events carry a random install id stored in the
+ * browser, so the same device can be recognised across visits. That is why the
+ * client only sends events after the player opts in (see client/consent.ts).
+ * No names, no IP addresses, no device fingerprint are stored. The server keeps
+ * aggregates in memory and optionally a JSONL file with a retention limit; no
  * third-party service is involved.
  */
 
@@ -18,6 +21,7 @@ export const ANALYTICS_EVENTS = [
   'daily_played',
   'agent_eval',
   'academy_mission',
+  'net_fail',
 ] as const;
 
 export type AnalyticsName = (typeof ANALYTICS_EVENTS)[number];
@@ -66,6 +70,7 @@ export class MetricsStore {
   private sessions = new Map<string, { start: number; end: number; matches: number }>();
 
   ingest(e: AnalyticsEvent): void {
+    this.track(e);
     this.counts.set(e.n, (this.counts.get(e.n) ?? 0) + 1);
     const d = dayOf(e.t);
     if (!this.firstDay.has(e.i) || this.firstDay.get(e.i)! > d) this.firstDay.set(e.i, d);
@@ -96,29 +101,79 @@ export class MetricsStore {
     return cohort ? back / cohort : null;
   }
 
+  /** Distinct installs active on a given day. */
+  activeOn(day: number): number {
+    let n = 0;
+    for (const days of this.activeDays.values()) if (days.has(day)) n++;
+    return n;
+  }
+
+  newOn(day: number): number {
+    let n = 0;
+    for (const d of this.firstDay.values()) if (d === day) n++;
+    return n;
+  }
+
+  /** Events per day and per (name, mode) for the admin report. */
+  private perDay = new Map<string, number>();
+  private byMode = new Map<string, number>();
+
+  track(e: AnalyticsEvent): void {
+    const d = dayOf(e.t);
+    this.perDay.set(`${d}:${e.n}`, (this.perDay.get(`${d}:${e.n}`) ?? 0) + 1);
+    const mode = e.p?.mode;
+    if (typeof mode === 'string' && /^[a-z]{1,10}$/.test(mode)) this.byMode.set(`${e.n}:${mode}`, (this.byMode.get(`${e.n}:${mode}`) ?? 0) + 1);
+  }
+
+  /** Last `n` days (oldest first): active installs, new installs, matches finished. */
+  series(n = 14, today = dayOf(Date.now())): { day: string; active: number; new: number; matches: number; online: number }[] {
+    const out = [];
+    for (let d = today - n + 1; d <= today; d++) {
+      out.push({
+        day: new Date(d * DAY).toISOString().slice(0, 10),
+        active: this.activeOn(d),
+        new: this.newOn(d),
+        matches: this.perDay.get(`${d}:match_end`) ?? 0,
+        online: 0,
+      });
+    }
+    return out;
+  }
+
   summary(today = dayOf(Date.now())): Record<string, number | null> {
     const installs = this.firstDay.size;
     const sessions = [...this.sessions.values()];
+    const started = this.count('match_start');
     const matches = this.count('match_end');
     const invitesSent = this.count('invite_share');
     const invitesOpened = this.count('invite_open');
-    const losses = this.count('match_end'); // denominators refined client-side by mode/rank props
+    const mode = (n: string, m: string): number => this.byMode.get(`${n}:${m}`) ?? 0;
     return {
       installs,
+      dailyActive: this.activeOn(today),
+      newToday: this.newOn(today),
       d1: this.retention(1, today),
       d7: this.retention(7, today),
       d30: this.retention(30, today),
+      matchesStarted: started,
+      matchesFinished: matches,
+      completionRate: started ? matches / started : null,
+      soloMatches: mode('match_start', 'solo'),
+      onlineMatches: mode('match_start', 'online'),
+      dailyMatches: mode('match_start', 'daily'),
       matchesPerPlayer: installs ? matches / installs : 0,
       avgSessionMin: sessions.length ? sessions.reduce((a, s) => a + (s.end - s.start), 0) / sessions.length / 60000 : 0,
       invitesSent,
+      invitesOpened,
       inviteConversion: invitesSent ? invitesOpened / invitesSent : null,
-      /** K = invites per user × conversion = new users brought per existing user. */
+      /** K ≈ invitation opens per existing install (new players brought per player). */
       kFactor: installs ? invitesOpened / installs : null,
       replaysGenerated: this.count('replay_generated'),
       replaysShared: this.count('replay_shared'),
-      rematchRate: losses ? this.count('rematch_request') / losses : null,
+      rematchRate: mode('match_end', 'online') ? this.count('rematch_request') / mode('match_end', 'online') : null,
       dailyPlays: this.count('daily_played'),
       agentEvals: this.count('agent_eval'),
+      connectionFailures: this.count('net_fail'),
     };
   }
 }

@@ -8,7 +8,8 @@ import { renderPortrait } from '../render/sprites.ts';
 import { levelFromXp, loadProfile, loadSettings, saveProfile, saveSettings, type Profile, type Settings } from '../storage.ts';
 import { getLang, setLang, t, type StringKey } from '../strings.ts';
 import { Hud } from './hud.ts';
-import { defaultServerUrl, NetClient, normaliseServer } from '../net.ts';
+import { defaultServerUrl, NetClient, normaliseServer, sameOriginServer, type NetStatus } from '../net.ts';
+import { applyUpdate, canInstall, initPwa, isIOS, isStandalone, onInstallAvailable, promptInstall, servedByGameServer } from '../pwa.ts';
 import type { MatchSetup, ServerMsg } from '../../net/protocol.ts';
 import { analytics } from '../analytics.ts';
 import type { Replay } from '../../sim/replay.ts';
@@ -105,6 +106,10 @@ export class App {
   }
 
   boot(): void {
+    initPwa(() => this.showUpdateToast());
+    onInstallAvailable(() => {
+      if (this.current === 'menu') this.goMenu();
+    });
     this.startDemo();
     analytics.track('app_open', { via: this.params.get('join') ? 'invite' : 'direct' });
     const join = this.params.get('join');
@@ -243,6 +248,7 @@ export class App {
       'menu',
       `<div class="menu-top">
          <button class="chip" data-go="profile"><b>${esc(this.profile.name)}</b><span>${t('level')} ${lvl.level}</span></button>
+         <span class="beta-chip" title="${t('version')}">${t('beta')}</span>
          <button class="icon-btn" data-go="settings" aria-label="${t('settings')}">⚙</button>
        </div>
        <div class="menu-main">
@@ -253,8 +259,10 @@ export class App {
              <button class="play-btn" data-go="play">${t('play')}</button>
              <button class="online-btn" data-go="online">${t('online')}</button>
            </div>
-           <button class="daily-btn" data-go="daily">📅 ${t('daily')} · <span>${t(`obj_${dailyChallenge(todayUtc()).objective}` as StringKey)}</span></button>
-           <button class="lab-btn" data-go="lab">🧠 ${t('lab')}</button>
+           <div class="extra-row">
+             <button class="daily-btn" data-go="daily" title="${t(`obj_${dailyChallenge(todayUtc()).objective}` as StringKey)}">📅 ${t('daily')}</button>
+             <button class="lab-btn" data-go="lab">🧠 ${t('lab')}</button>
+           </div>
            <p class="mode-label">${t('quickPlay')}</p>
          </div>
          <ol class="howto">
@@ -268,9 +276,14 @@ export class App {
          <button class="sec-btn" data-go="collection">${t('collection')}</button>
          <button class="sec-btn" data-go="profile">${t('profile')}</button>
          <button class="sec-btn" data-go="settings">${t('settings')}</button>
+         ${canInstall() ? `<button class="sec-btn install-btn" data-go="install">⬇ ${t('install')}</button>` : servedByGameServer() && isIOS() && !isStandalone() ? `<button class="sec-btn install-btn" data-go="ios-install">⬇ ${t('install')}</button>` : ''}
+         ${servedByGameServer() ? `<a class="legal" href="/privacy.html" target="_blank" rel="noopener">${t('privacy')}</a><a class="legal" href="/terms.html" target="_blank" rel="noopener">${t('terms')}</a>` : ''}
          <span class="version">${t('version')}</span>
        </div>`,
     );
+    this.on('[data-go="install"]', () => void promptInstall().then(() => this.goMenu()));
+    this.on('[data-go="ios-install"]', () => this.flash(t('iosInstall')));
+    this.maybeAskConsent();
     this.on('[data-go="play"]', () => {
       this.dailyMode = false;
       this.goMatchmaking();
@@ -513,12 +526,14 @@ export class App {
           <label class="toggle"><span>${t('volume')}</span><input type="range" min="0" max="100" value="${Math.round(s.volume * 100)}" data-r="volume" /></label>
           ${tog('haptics', 'haptics')}${tog('reducedFx', 'reducedFx')}${tog('colorblind', 'colorblind')}${tog('swapSticks', 'swapSticks')}
           <label class="toggle"><span>${t('fireThreshold')} <b class="thr">${Math.round(s.fireThreshold * 100)}%</b></span><input type="range" min="15" max="80" value="${Math.round(s.fireThreshold * 100)}" data-r="fireThreshold" /></label>
+          ${analytics.available ? `<label class="toggle"><span>${t('statsSetting')}${servedByGameServer() ? ` · <a class="legal" href="/privacy.html" target="_blank" rel="noopener">${t('privacy')}</a>` : ''}</span><input type="checkbox" data-stats="1" ${analytics.consent === 'yes' ? 'checked' : ''}/><i></i></label>` : ''}
           <div class="toggle"><span>${t('language')}</span><div class="seg"><button data-lang="fr" class="${s.lang === 'fr' ? 'on' : ''}">FR</button><button data-lang="en" class="${s.lang === 'en' ? 'on' : ''}">EN</button></div></div>
           <p class="help">${t('controlsHelp')}</p>
         </div>
       </div>`,
     );
-    this.screen.querySelectorAll<HTMLInputElement>('input[type=checkbox]').forEach((inp) =>
+    this.screen.querySelector<HTMLInputElement>('[data-stats]')?.addEventListener('change', (e) => analytics.setConsent((e.target as HTMLInputElement).checked ? 'yes' : 'no'));
+    this.screen.querySelectorAll<HTMLInputElement>('input[type=checkbox][data-k]').forEach((inp) =>
       inp.addEventListener('change', () => {
         const k = inp.dataset.k as 'sound' | 'haptics' | 'reducedFx' | 'colorblind' | 'swapSticks';
         this.settings[k] = inp.checked;
@@ -569,11 +584,64 @@ export class App {
         el.textContent = this.netNotice;
         el.className = `netstate ${st === 'open' ? 'ok' : st === 'closed' ? 'bad' : ''}`;
       }
+      this.onNetProblem(st);
     };
     net.handlers.message = (m) => this.onNetMessage(m);
     this.net = net;
     net.connect();
     return net;
+  }
+
+  private reportedNet = new Set<NetStatus>();
+
+  /** Clear, actionable messages when the multiplayer server is full, unreachable or refuses us. */
+  private onNetProblem(st: NetStatus): void {
+    const msg = st === 'busy' ? t('netBusy') : st === 'unavailable' ? t('netUnavailable') : st === 'refused' ? t('netRefused') : null;
+    if (!msg) {
+      this.screen.querySelector('.net-problem')?.remove();
+      return;
+    }
+    if (!this.reportedNet.has(st)) {
+      this.reportedNet.add(st);
+      analytics.track('net_fail', { kind: st });
+    }
+    if (this.current === 'online' || this.current === 'lobby') {
+      let n = this.screen.querySelector<HTMLElement>('.net-problem');
+      if (!n) {
+        n = document.createElement('p');
+        n.className = 'notice net-problem';
+        this.screen.querySelector('.page, .lobby')?.prepend(n);
+      }
+      n.textContent = msg;
+    } else if (!this.session?.online) this.flash(msg);
+  }
+
+  private showUpdateToast(): void {
+    if (document.querySelector('.update-toast')) return;
+    const n = document.createElement('div');
+    n.className = 'update-toast';
+    n.innerHTML = `<span>${t('updateReady')}</span><button class="sec-btn">${t('reloadNow')}</button>`;
+    n.querySelector('button')!.addEventListener('click', () => {
+      // Never reload in the middle of a match.
+      if (this.session && !this.session.online && this.session.world.phase === 'playing') return;
+      void applyUpdate();
+    });
+    this.root.append(n);
+  }
+
+  /** First visit on the public server: opt-in statistics banner (nothing is stored or sent before a choice). */
+  private maybeAskConsent(): void {
+    if (!analytics.available || analytics.consent !== 'unset' || document.querySelector('.consent')) return;
+    const n = document.createElement('div');
+    n.className = 'consent';
+    n.innerHTML = `<b>${t('consentTitle')}</b><p>${t('consentText')} <a href="/privacy.html" target="_blank" rel="noopener">${t('privacy')}</a></p><div class="acts"><button class="sec-btn" data-c="no">${t('consentNo')}</button><button class="sec-btn" data-c="yes">${t('consentYes')}</button></div>`;
+    n.querySelectorAll<HTMLButtonElement>('[data-c]').forEach((b) =>
+      b.addEventListener('click', () => {
+        analytics.setConsent(b.dataset.c === 'yes' ? 'yes' : 'no');
+        n.remove();
+      }),
+    );
+    this.root.append(n);
   }
 
   private pendingAction: import('../../net/protocol.ts').ClientMsg | null = null;
@@ -629,8 +697,23 @@ export class App {
         break;
       }
       case 'error': {
-        const key = (`err_${m.code}` as StringKey) in { err_room_not_found: 1, err_room_full: 1, err_version: 1, err_server_full: 1 } ? (`err_${m.code}` as StringKey) : 'err_generic';
+        const known = ['room_not_found', 'room_full', 'version', 'server_full', 'lobby_expired', 'server_restart', 'server_error', 'rate_limit'];
+        const key = (known.includes(m.code) ? `err_${m.code}` : 'err_generic') as StringKey;
+        if (m.code === 'version') {
+          // Old cached client vs newer server: offer the update instead of a broken match.
+          this.showUpdateToast();
+        }
+        if ((m.code === 'server_restart' || m.code === 'server_error') && this.session?.online) {
+          this.session.stop();
+          this.session = null;
+          this.hud.show(false);
+          this.touchLayer.classList.add('hidden');
+          this.startDemo();
+          this.showOnline(t(key));
+          break;
+        }
         if (this.current === 'online' || this.current === 'lobby') this.showOnline(t(key));
+        else if (m.code === 'server_restart') this.flash(t(key));
         break;
       }
       default:
@@ -647,7 +730,7 @@ export class App {
         <header><button class="icon-btn" data-go="back">‹</button><h2>${t('onlineTitle')}</h2><span class="netstate">${this.net ? this.netNotice : ''}</span></header>
         ${notice ? `<p class="notice">${esc(notice)}</p>` : ''}
         ${!url ? `<p class="notice">${t('noServer')}</p>` : ''}
-        <div class="row"><span class="netstate">${t('server')}</span><input class="srv" placeholder="192.168.1.20:8080" value="${esc(shown)}" /></div>
+        <div class="row ${sameOriginServer() ? 'hidden' : ''}"><span class="netstate">${t('server')}</span><input class="srv" placeholder="192.168.1.20:8080" value="${esc(shown)}" /></div>
         <div class="opts">
           <button class="opt go" data-o="quick"><b>${t('quickOnline')}</b><span>${t('quickOnlineSub')}</span></button>
           <div class="opt"><b>${t('createRoom')}</b><span>${t('createRoomSub')}</span>

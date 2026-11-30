@@ -36,10 +36,10 @@ src/client   game.ts (session locale ou en ligne : prédiction + réconciliation
 Coût serveur : quelques Ko de RAM par salle terminée, aucune vidéo, aucun stockage.
 
 ## AI Lab
-`AgentSpec` (structure lisible) → `compileSpec` → `AgentBrain` (poids + contraintes + outils + perception + horizon + mémoire + cadence) consommé par `commander-ai`. Le cerveau par défaut de chaque personnalité reproduit exactement l'ancienne IA (test de hash). Évaluation incrémentale dans le navigateur (tranches de 30 ms). Aucune donnée envoyée au serveur sauf les événements analytics anonymes.
+`AgentSpec` (structure lisible) → `compileSpec` → `AgentBrain` (poids + contraintes + outils + perception + horizon + mémoire + cadence) consommé par `commander-ai`. Le cerveau par défaut de chaque personnalité reproduit exactement l'ancienne IA (test de hash). Évaluation incrémentale dans le navigateur (tranches de 30 ms). Aucune donnée envoyée au serveur sauf les événements statistiques pseudonymes, et seulement si le joueur les a acceptés.
 
 ## Analytics
-`POST /a` (sendBeacon) : événements en liste blanche, identifiant d'installation anonyme local, ≤ 16 Ko. `GET /metrics` (protégé par `METRICS_KEY` si défini) : agrégats en mémoire ; `ANALYTICS_FILE` pour persister en JSONL.
+`POST /a` (sendBeacon) : événements en liste blanche, identifiant d'installation aléatoire (pseudonyme, créé seulement après consentement), ≤ 16 Ko. `GET /metrics` (protégé par `METRICS_KEY` si défini) : agrégats en mémoire ; `ANALYTICS_FILE` pour persister en JSONL.
 
 ## Montée en charge et coûts
 - Mesure existante (jalon 3) : la boucle d'une salle de 5 joueurs coûte de l'ordre de la milliseconde par tick sur un cœur ; une petite VM peut héberger plusieurs dizaines de salles (à confirmer par test de charge avant bêta).

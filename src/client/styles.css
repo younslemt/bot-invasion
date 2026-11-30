@@ -392,3 +392,28 @@ button { font-family: inherit; color: inherit; cursor: pointer; border: 0; }
 .screen-lab { background: rgba(5, 7, 14, 0.94); }
 .lab .play-btn, .moments .play-btn { font-size: 15px; padding: 10px 16px; letter-spacing: 0.05em; margin: 0; width: auto; }
 .lab .sec-btn { font-size: 13px; padding: 9px 14px; }
+
+/* ---------- public beta ---------- */
+.beta-chip { align-self: center; font: 800 10px var(--font); letter-spacing: 0.12em; color: var(--amber); border: 1px solid rgba(255,178,62,0.6); border-radius: 999px; padding: 3px 8px; opacity: 0.85; }
+.legal { color: var(--muted); font-size: 11px; margin-left: 10px; text-decoration: underline; }
+.install-btn { margin-left: 6px; }
+.hidden { display: none !important; }
+.consent { position: fixed; z-index: 60; left: calc(12px + var(--sl)); right: calc(12px + var(--sr)); bottom: calc(10px + var(--sb)); max-width: 640px; margin: 0 auto; background: var(--panel-solid); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; box-shadow: 0 8px 30px rgba(0,0,0,0.5); font-size: 12.5px; }
+.consent p { margin: 4px 0 8px; color: var(--text); }
+.consent a { color: var(--cyan); }
+.consent .acts { display: flex; gap: 8px; justify-content: flex-end; }
+.consent .sec-btn { min-width: 110px; }
+.update-toast { position: fixed; z-index: 61; top: calc(10px + var(--st)); left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; background: var(--panel-solid); border: 1px solid var(--cyan); border-radius: 12px; padding: 6px 8px 6px 14px; font-size: 13px; }
+.net-problem { border-color: rgba(255,178,62,0.6) !important; }
+.extra-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.extra-row .daily-btn, .extra-row .lab-btn { margin-top: 10px; padding: 7px 12px; font-size: 13px; }
+@media (max-height: 460px) and (orientation: landscape) {
+  .menu-left .play-btn, .menu-left .online-btn { margin-top: 10px; padding: 12px 28px; font-size: 22px; min-width: 0; }
+  .menu-left .mode-label { display: none; }
+  .logo.small { font-size: clamp(30px, 6vw, 54px); }
+  .consent { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; padding: 8px 12px; font-size: 11.5px; }
+  .consent b { grid-column: 1 / -1; }
+  .consent p { margin: 0; }
+  .consent .acts { flex-direction: column; gap: 6px; }
+  .consent .sec-btn { min-width: 100px; padding: 7px 10px; font-size: 12px; }
+}

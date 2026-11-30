@@ -1,9 +1,20 @@
 /**
- * Client analytics: anonymous, queued, batched with sendBeacon to the game
- * server's /a endpoint when the page is served by it; otherwise kept locally
- * (capped). Disabled entirely by the "analytics" setting.
+ * Client analytics — opt-in only.
+ *
+ * Events carry a random install id kept in localStorage, which makes them
+ * pseudonymous (the same browser is recognised across visits). Under the
+ * EU ePrivacy rules, storing such an identifier for statistics requires the
+ * player's consent, so:
+ *  - before a choice: events stay in memory only (nothing stored, nothing sent);
+ *  - "accept": an install id is created and events are batched to /a;
+ *  - "refuse" or later withdrawal: the queue and the id are deleted.
+ * Only the game server's own /a endpoint is used; no third party.
  */
 import type { AnalyticsEvent, AnalyticsName } from '../shared/analytics.ts';
+
+export type Consent = 'unset' | 'yes' | 'no';
+const CONSENT_KEY = 'botinvasion.consent';
+const ID_KEY = 'botinvasion.iid';
 
 function rid(n: number): string {
   const a = new Uint8Array(n);
@@ -11,33 +22,67 @@ function rid(n: number): string {
   return [...a].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+function read(k: string): string | null {
+  try {
+    return localStorage.getItem(k);
+  } catch {
+    return null;
+  }
+}
+
+function write(k: string, v: string | null): void {
+  try {
+    if (v === null) localStorage.removeItem(k);
+    else localStorage.setItem(k, v);
+  } catch {
+    /* private mode */
+  }
+}
+
 class Analytics {
-  enabled = true;
   private queue: AnalyticsEvent[] = [];
-  private readonly install: string;
+  private install: string | null = null;
   private readonly session = rid(8);
-  private endpoint: string | null = null;
+  private readonly endpoint: string | null = null;
+  consent: Consent;
 
   constructor() {
-    let id: string | null = null;
-    try {
-      id = localStorage.getItem('botinvasion.iid');
-      if (!id) {
-        id = rid(16);
-        localStorage.setItem('botinvasion.iid', id);
-      }
-    } catch {
-      id = rid(16);
-    }
-    this.install = id;
+    const c = read(CONSENT_KEY);
+    this.consent = c === 'yes' || c === 'no' ? c : 'unset';
+    if (this.consent === 'yes') this.install = read(ID_KEY) ?? this.newId();
     if ((location.protocol === 'http:' || location.protocol === 'https:') && !/claude\.ai|claudeusercontent/.test(location.host)) this.endpoint = `${location.origin}/a`;
     setInterval(() => this.flush(), 15000);
     addEventListener('pagehide', () => this.flush());
   }
 
+  private newId(): string {
+    const id = rid(16);
+    write(ID_KEY, id);
+    return id;
+  }
+
+  /** True when the game is served by a BOT INVASION server (the only case where statistics exist). */
+  get available(): boolean {
+    return this.endpoint !== null;
+  }
+
+  setConsent(c: 'yes' | 'no'): void {
+    this.consent = c;
+    write(CONSENT_KEY, c);
+    if (c === 'yes') {
+      this.install = read(ID_KEY) ?? this.newId();
+      for (const e of this.queue) e.i = this.install;
+      this.flush();
+    } else {
+      this.queue = [];
+      this.install = null;
+      write(ID_KEY, null);
+    }
+  }
+
   track(n: AnalyticsName, p?: Record<string, string | number | boolean>): void {
-    if (!this.enabled) return;
-    this.queue.push({ n, t: Date.now(), i: this.install, s: this.session, p });
+    if (this.consent === 'no') return;
+    this.queue.push({ n, t: Date.now(), i: this.install ?? '0'.repeat(32), s: this.session, p });
     if (this.queue.length > 200) this.queue.splice(0, this.queue.length - 200);
   }
 
@@ -47,7 +92,7 @@ class Analytics {
   }
 
   flush(): void {
-    if (!this.endpoint || !this.queue.length) return;
+    if (this.consent !== 'yes' || !this.endpoint || !this.queue.length) return;
     const batch = this.queue.splice(0, 50);
     try {
       const ok = navigator.sendBeacon?.(this.endpoint, JSON.stringify(batch));

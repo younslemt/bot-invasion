@@ -1,20 +1,66 @@
-/** Entry point: `node dist/server.cjs` (PORT, HOST and CLIENT_HTML from the environment). */
+/** Entry point: `node dist/server.cjs`. Configuration comes from the environment (see src/server/config.ts). */
 import { dirname, join } from 'node:path';
+import { loadConfig } from './config.ts';
 import { startServer } from './server.ts';
 
-const port = Number(process.env.PORT ?? 8080);
-const host = process.env.HOST ?? '0.0.0.0';
-const clientHtml = process.env.CLIENT_HTML ?? join(typeof __dirname !== 'undefined' ? __dirname : dirname(process.argv[1] ?? '.'), 'index.html');
+const log = (s: string): void => console.log(`[${new Date().toISOString()}] ${s}`);
+const here = typeof __dirname !== 'undefined' ? __dirname : dirname(process.argv[1] ?? '.');
+const clientHtml = process.env.CLIENT_HTML ?? join(here, 'index.html');
+
+let cfg;
+try {
+  cfg = loadConfig();
+} catch (e) {
+  console.error(`Invalid configuration: ${(e as Error).message}`);
+  process.exit(1);
+}
 
 const env = (k: string): number | undefined => (process.env[k] ? Number(process.env[k]) : undefined);
 const room = Object.fromEntries(
-  Object.entries({ durationSec: env('MATCH_SECONDS'), quickWaitMs: env('QUICK_WAIT_MS'), capacity: env('ROOM_CAPACITY') }).filter(([, v]) => v !== undefined && Number.isFinite(v)),
+  Object.entries({ durationSec: env('MATCH_SECONDS'), quickWaitMs: env('QUICK_WAIT_MS'), capacity: env('ROOM_CAPACITY'), linger: env('ROOM_LINGER_SEC') !== undefined ? env('ROOM_LINGER_SEC')! * 1000 : undefined }).filter(([, v]) => v !== undefined && Number.isFinite(v)),
 );
 
-void startServer({ port, host, clientHtml, room, trustProxy: process.env.TRUST_PROXY === '1' }).then((srv) => {
-  const stop = (): void => {
-    void srv.close().then(() => process.exit(0));
+if (!cfg.metricsKey) log('METRICS_KEY not set: /metrics and /admin are disabled (404).');
+
+void startServer({
+  port: cfg.port,
+  host: cfg.host,
+  clientHtml,
+  staticDir: dirname(clientHtml),
+  room,
+  trustProxy: cfg.trustProxy,
+  allowedOrigins: cfg.allowedOrigins,
+  metricsKey: cfg.metricsKey,
+  maxConnections: cfg.maxConnections,
+  maxPerIp: cfg.maxPerIp,
+  maxRooms: cfg.maxRooms,
+  roomCreatePerMin: cfg.roomCreatePerMin,
+  lobbyMaxMs: cfg.lobbyMaxMs,
+  analyticsFile: cfg.analyticsFile,
+  analyticsRetentionDays: cfg.analyticsRetentionDays,
+  analyticsMaxBytes: cfg.analyticsMaxBytes,
+  beaconPerMin: cfg.beaconPerMin,
+  release: cfg.release,
+  log,
+}).then((srv) => {
+  log(`limits: ${cfg.maxConnections} connections, ${cfg.maxPerIp}/IP, ${cfg.maxRooms} rooms, release ${cfg.release}`);
+  let stopping = false;
+  const stop = (sig: string): void => {
+    if (stopping) return;
+    stopping = true;
+    log(`${sig}: notifying players and shutting down`);
+    void srv.shutdown().then(() => process.exit(0));
+    setTimeout(() => process.exit(0), 5000).unref();
   };
-  process.on('SIGINT', stop);
-  process.on('SIGTERM', stop);
+  process.on('SIGINT', () => stop('SIGINT'));
+  process.on('SIGTERM', () => stop('SIGTERM'));
+});
+
+// Unknown state after an uncaught error: log it and exit so the platform restarts a clean process.
+process.on('uncaughtException', (e) => {
+  console.error(`[${new Date().toISOString()}] uncaught exception: ${e.stack ?? e}`);
+  process.exit(1);
+});
+process.on('unhandledRejection', (e) => {
+  console.error(`[${new Date().toISOString()}] unhandled rejection: ${String(e)}`);
 });

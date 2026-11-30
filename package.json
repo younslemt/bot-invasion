@@ -1,8 +1,8 @@
 {
   "name": "bot-invasion",
-  "version": "0.4.0",
+  "version": "0.4.1-beta",
   "private": true,
-  "description": "BOT INVASION \u2014 Connect. Infect. Conquer. Real-time multiplayer casual mobile game (Sprint 1 prototype).",
+  "description": "BOT INVASION — Connect. Infect. Conquer. Real-time multiplayer mobile action-strategy game (public beta).",
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
@@ -13,19 +13,25 @@
     "check": "npm run typecheck && npm test && npm run build",
     "serve": "node dist/server.cjs",
     "e2e:online": "node scripts/e2e-online.mjs",
-    "e2e:viral": "node scripts/e2e-viral.mjs"
+    "e2e:viral": "node scripts/e2e-viral.mjs",
+    "start": "node dist/server.cjs",
+    "e2e:beta": "node scripts/e2e-beta.mjs",
+    "e2e:all": "npm run e2e && npm run e2e:online && npm run e2e:viral && npm run e2e:beta",
+    "loadtest": "node scripts/loadtest.mjs",
+    "icons": "node scripts/icons.mjs",
+    "ci": "npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0",
-    "esbuild": "^0.28.0",
-    "playwright": "^1.50.0",
-    "tsx": "^4.20.0",
-    "typescript": "^6.0.0"
+    "@types/node": "^26.6.3",
+    "esbuild": "^0.28.2",
+    "playwright": "^1.63.0",
+    "tsx": "^4.23.12",
+    "typescript": "^6.0.3"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
-    "ws": "^8.18.0"
+    "ws": "^8.21.3"
   }
 }

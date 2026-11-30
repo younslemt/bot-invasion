@@ -113,9 +113,11 @@ function touchApi(cdp) {
   await page.screenshot({ path: join(out, 'm2-05-hacking.png') });
   // Poll (headless CPU timing varies) instead of a fixed wait.
   let d = (await bot(page)).dbg;
-  for (let i = 0; i < 30 && d.stats.stolen < 1; i++) {
+  for (let i = 0; i < 40 && d.stats.stolen < 1; i++) {
     await sleep(200);
     d = (await bot(page)).dbg;
+    // An AI may pull its robot out of range and break the hack: like a player, tap HACK again.
+    if (i % 8 === 7 && !d.hacking && d.stats.stolen < 1) await page.tap('.ab-hack');
   }
   check(mid.hacking || d.stats.stolen >= 1, 'HACK button starts a visible hack');
   check(d.stats.stolen >= 1, `enemy robot stolen (stolen=${d.stats.stolen})`);

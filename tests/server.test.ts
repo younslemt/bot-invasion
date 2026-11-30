@@ -8,12 +8,13 @@ import { World } from '../src/sim/world.ts';
 import { CONFIG } from '../src/shared/config.ts';
 
 const servers: RunningServer[] = [];
+const KEY = 'test-metrics-key-0123456789';
 after(async () => {
   for (const s of servers) await s.close();
 });
 
 async function server(room: Record<string, number> = {}): Promise<RunningServer> {
-  const s = await startServer({ port: 0, host: '127.0.0.1', room: { durationSec: 6, countdownSec: 1, quickWaitMs: 300, linger: 2000, ...room }, log: () => undefined });
+  const s = await startServer({ port: 0, host: '127.0.0.1', metricsKey: KEY, room: { durationSec: 6, countdownSec: 1, quickWaitMs: 300, linger: 2000, ...room }, log: () => undefined });
   servers.push(s);
   return s;
 }
@@ -268,7 +269,9 @@ test('analytics beacon: whitelisted anonymous events aggregate into product metr
   const ev = (n: string, extra: Record<string, unknown> = {}) => ({ n, t: now, i: iid, s: 's1', ...extra });
   const res = await fetch(`http://127.0.0.1:${s.port}/a`, { method: 'POST', body: JSON.stringify([ev('app_open'), ev('match_end', { p: { rank: 1 } }), ev('invite_share'), ev('invite_open'), ev('evil_event'), { n: 'app_open', t: 'x' }]) });
   assert.equal(res.status, 204);
-  const m = (await (await fetch(`http://127.0.0.1:${s.port}/metrics`)).json()) as Record<string, number>;
+  assert.equal((await fetch(`http://127.0.0.1:${s.port}/metrics`)).status, 404, 'metrics need the key');
+  assert.equal((await fetch(`http://127.0.0.1:${s.port}/metrics?key=wrong-key-0123456789`)).status, 404);
+  const m = (await (await fetch(`http://127.0.0.1:${s.port}/metrics`, { headers: { authorization: `Bearer ${KEY}` } })).json()) as Record<string, number>;
   assert.equal(m.installs, 1);
   assert.equal(m.invitesSent, 1);
   assert.equal(m.inviteConversion, 1);
@@ -310,4 +313,75 @@ test('viral replay: server keeps a deterministic input log (no video) and re-sim
   assert.ok(JSON.stringify(r.data).length < 60_000);
   assert.ok(room.world!.aiMemory.every((m) => !m.brain), 'fairness: no custom AI Lab agent in human matches');
   a.ws.close();
+});
+
+test('sync: shots and hacks decided by the server are seen by the other client (authoritative)', async () => {
+  const s = await server({ durationSec: 30 });
+  const a = await client(s.port, 'Alice');
+  const b = await client(s.port, 'Bob');
+  await a.wait('welcome');
+  await b.wait('welcome');
+  a.send({ t: 'create', cap: 2 });
+  const lobby = await a.wait('lobby');
+  b.send({ t: 'join', code: lobby.code });
+  await a.wait('lobby', 3000, (m) => m.slots.length === 2);
+  a.send({ t: 'start' });
+  const sa = await a.wait('start');
+  const sb = await b.wait('start');
+  const room = [...s.rooms.values()].find((r) => r.code === lobby.code)!;
+  const w = room.world!;
+  while (w.phase !== 'playing') await sleep(50);
+  const pa = w.players[sa.you]!;
+  const pb = w.players[sb.you]!;
+  const ca = w.core(pa);
+  const cb = w.core(pb);
+  // Stage a duel on open ground: B stands 140 px east of A, no spawn shields.
+  const spot = w.freeSpotNear(ca.x, ca.y, 10);
+  ca.x = spot.x;
+  ca.y = spot.y;
+  cb.x = ca.x + 140;
+  cb.y = ca.y;
+  pa.shieldUntil = 0;
+  pb.shieldUntil = 0;
+  const hp0 = cb.hp;
+  let seq = 0;
+  const fire = setInterval(() => a.send({ t: 'i', s: ++seq, mx: 0, my: 0, ax: 1, ay: 0, b: 1 }), 33);
+  const hold = setInterval(() => {
+    cb.x = ca.x + 140;
+    cb.y = ca.y;
+  }, 10);
+  await sleep(1200);
+  clearInterval(fire);
+  clearInterval(hold);
+  assert.ok(cb.hp < hp0 || !pb.alive, `server applied A's shots to B (hp ${hp0} → ${cb.hp})`);
+  // B's own view (from its snapshots) shows the damage too.
+  const mirrorB = new World({ seed: sb.seed, players: sb.players.map((p) => ({ ...p })), durationSec: sb.durationSec, countdownSec: sb.countdownSec, initialNeutrals: 0, disableSpawning: true, disableEvents: true });
+  for (const sn of snaps(b)) applySnapshot(mirrorB, sn, sb.you);
+  const bView = mirrorB.players[sb.you]!;
+  assert.ok(!bView.alive || mirrorB.core(bView).hp < hp0, 'B sees the damage it received');
+
+  // Hack: one of B's robots stands next to A; A hacks it; both clients see the new owner.
+  const victim = w.createUnit('worker', ca.x + 90, ca.y);
+  w.addFollower(pb, victim);
+  pa.energy = CONFIG.energy.max;
+  pa.hackReadyAt = 0;
+  const hackLoop = setInterval(() => {
+    victim.x = ca.x + 90;
+    victim.y = ca.y;
+    victim.immuneUntil = 0;
+    a.send({ t: 'i', s: ++seq, mx: 0, my: 0, ax: 1, ay: 0, b: 2 });
+  }, 33);
+  const t0 = Date.now();
+  while (victim.owner !== pa.id && Date.now() - t0 < 6000) await sleep(50);
+  clearInterval(hackLoop);
+  assert.equal(victim.owner, pa.id, 'server transferred the hacked robot to A');
+  await sleep(300);
+  for (const viewer of [b, a]) {
+    const st = viewer === a ? sa : sb;
+    const mirror = new World({ seed: st.seed, players: st.players.map((p) => ({ ...p })), durationSec: st.durationSec, countdownSec: st.countdownSec, initialNeutrals: 0, disableSpawning: true, disableEvents: true });
+    for (const sn of snaps(viewer)) applySnapshot(mirror, sn, st.you);
+    assert.equal(mirror.unit(victim.id)?.owner, pa.id, `${viewer === a ? 'A' : 'B'} sees the robot change owner`);
+  }
+  a.ws.close();
+  b.ws.close();
 });

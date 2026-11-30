@@ -21,6 +21,7 @@ const ok = (name, pass, detail = '') => {
 const errors = [];
 try {
   const ctx = await browser.newContext(PHONE);
+  await ctx.addInitScript(() => localStorage.setItem('botinvasion.consent', 'no'));
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -94,6 +95,7 @@ try {
   // 5) Share code → import in a fresh context as rival.
   const shareUrl = await page.evaluate(() => JSON.parse(localStorage.getItem('botinvasion.lab')).spec.name);
   const ctx2 = await browser.newContext(PHONE);
+  await ctx2.addInitScript(() => localStorage.setItem('botinvasion.consent', 'no'));
   const p2 = await ctx2.newPage();
   await page.click('[data-tab="arena"]');
   await page.screenshot({ path: `${shots}/m4-lab-arena.png` });

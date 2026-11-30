@@ -20,7 +20,7 @@ Principe directeur : un jeu amusant, compétitif, spectaculaire et naturellement
 | Parrainage | ❌ | 🟡 mesure seulement (invite_share / invite_open / K-factor) | Récompenses cosmétiques de parrainage (après comptes) |
 | Bots clairement identifiés | 🤖 dans le lobby | ✅ 🤖 partout (lobby, étiquettes en jeu, podium) | — |
 | Anti-triche / autorité | Serveur autoritaire, validation stricte, débit | ✅ + entrées quantifiées côté serveur (journal = vérité) | Vérification de replays suspects |
-| Analytics produit | ❌ | ✅ beacon anonyme `/a` + `/metrics` : D1/D7/D30, matchs/joueur, durée de session, invitations, conversion, K-factor, replays générés/partagés, revanche, défis du jour, évaluations d'agents | CAC/LTV quand acquisition/monétisation existeront ; tableau de bord |
+| Analytics produit | ❌ | ✅ beacon pseudonyme opt-in `/a` + `/metrics` : D1/D7/D30, matchs/joueur, durée de session, invitations, conversion, K-factor, replays générés/partagés, revanche, défis du jour, évaluations d'agents | CAC/LTV quand acquisition/monétisation existeront ; tableau de bord |
 | Web / Android / iOS | Web | Web (PWA-ready) | Capacitor (jalon 4) |
 | Modèle économique prêt (F2P, skins, pass, pubs récompensées, IAP), sans pay-to-win | XP cosmétique | inchangé — **non développé volontairement** | Après validation du fun et de la rétention |
 
@@ -46,7 +46,7 @@ Point faible honnête : sans hébergement public, la boucle virale (lien → cli
 | 2 | Revanche | Fort | Faible | ≈0 | ✅ fait |
 | 3 | Viral Replay côté client | Très fort | Moyenne | ≈0 (pas de vidéo serveur) | ✅ fait |
 | 4 | Défi du jour local | Fort (rétention D1/D7) | Faible | 0 | ✅ fait |
-| 5 | Analytics anonymes | Indispensable pour décider | Faible | ≈0 (fichier JSONL) | ✅ fait |
+| 5 | Analytics pseudonymes (opt-in) | Indispensable pour décider | Faible | ≈0 (fichier JSONL) | ✅ fait |
 | 6 | AI Lab / Academy | Différenciant, partage de stratégies | Moyenne | 0 (tout sur l'appareil) | ✅ MVP |
 | 7 | Hébergement public | Bloquant | Faible | Faible (1 petite VM) | ⏸ **votre accord requis** |
 | 8 | Comptes + DB → World War, parrainage récompensé, classements du jour | Fort | Élevée | Faible à moyen | ⬜ après mesures |
@@ -54,9 +54,9 @@ Point faible honnête : sans hébergement public, la boucle virale (lien → cli
 | 10 | Monétisation cosmétique | — | Moyenne | — | ⬜ après rétention validée |
 
 ## 4. Indicateurs (déjà collectés par `/a`, lus sur `/metrics`)
-`installs` (identifiant anonyme local), `d1/d7/d30`, `matchesPerPlayer`, `avgSessionMin`, `invitesSent`, `inviteConversion` (ouvertures d'invitation / partages), `kFactor` (≈ invitations × conversion / joueurs), `replaysGenerated`, `replaysShared`, `rematchRate`, `dailyPlays`, `agentEvals`. CAC et LTV : non calculables tant qu'il n'y a ni acquisition payante ni revenus (volontaire).
+`installs` (identifiant aléatoire local, pseudonyme, après consentement), `d1/d7/d30`, `matchesPerPlayer`, `avgSessionMin`, `invitesSent`, `inviteConversion` (ouvertures d'invitation / partages), `kFactor` (≈ invitations × conversion / joueurs), `replaysGenerated`, `replaysShared`, `rematchRate`, `dailyPlays`, `agentEvals`. CAC et LTV : non calculables tant qu'il n'y a ni acquisition payante ni revenus (volontaire).
 
-Confidentialité : pas de cookie, pas d'identité, pas d'IP stockée ; liste blanche d'événements, 16 Ko max par envoi. Fichier JSONL optionnel (`ANALYTICS_FILE`).
+Confidentialité : statistiques **opt-in** (bandeau de consentement), identifiant aléatoire pseudonyme, pas de cookie, pas d’IP stockée, rétention 90 jours ; liste blanche d’événements, 16 Ko max par envoi. Détails : PRIVACY-DRAFT.md.
 
 ## 5. Risques
 | Risque | Effet | Parade |

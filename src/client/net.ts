@@ -4,7 +4,8 @@
  */
 import { PROTOCOL_VERSION, WS_PATH, type ClientMsg, type ServerMsg, type WireSnapshot } from '../net/protocol.ts';
 
-export type NetStatus = 'connecting' | 'open' | 'reconnecting' | 'closed';
+/** busy = server at capacity · unavailable = several failed attempts in a row · refused = blocked (origin / abuse). */
+export type NetStatus = 'connecting' | 'open' | 'reconnecting' | 'busy' | 'unavailable' | 'refused' | 'closed';
 
 export interface NetHandlers {
   status?: (s: NetStatus) => void;
@@ -30,19 +31,31 @@ function saveToken(t: string): void {
   }
 }
 
-/** Default server: the origin that served the page (if it is an http(s) game server). */
+declare const __SERVER_URL__: string;
+
+/**
+ * Default server: the origin that served the page (wss:// automatically when the page is https://),
+ * else the build-time BOT_SERVER_URL (packaged apps). Never a hard-coded host.
+ */
 export function defaultServerUrl(): string | null {
   const q = new URLSearchParams(location.search).get('server');
   if (q) return normaliseServer(q);
-  if (location.protocol !== 'http:' && location.protocol !== 'https:') return null;
-  if (/claude\.ai|claudeusercontent|anthropic/.test(location.host)) return null;
-  return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${WS_PATH}`;
+  if ((location.protocol === 'http:' || location.protocol === 'https:') && !/claude\.ai|claudeusercontent|anthropic/.test(location.host)) {
+    return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${WS_PATH}`;
+  }
+  const built = typeof __SERVER_URL__ === 'string' ? __SERVER_URL__ : '';
+  return built ? normaliseServer(built) : null;
+}
+
+/** True when the page itself is served by a game server (same-origin multiplayer). */
+export function sameOriginServer(): boolean {
+  return (location.protocol === 'http:' || location.protocol === 'https:') && !/claude\.ai|claudeusercontent|anthropic/.test(location.host) && !new URLSearchParams(location.search).get('server');
 }
 
 export function normaliseServer(input: string): string {
   let s = input.trim();
   if (!/^wss?:\/\//.test(s)) s = s.replace(/^https?:\/\//, (m) => (m === 'https://' ? 'wss://' : 'ws://'));
-  if (!/^wss?:\/\//.test(s)) s = `ws://${s}`;
+  if (!/^wss?:\/\//.test(s)) s = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${s}`;
   if (!/\/ws$/.test(s)) s = s.replace(/\/$/, '') + WS_PATH;
   return s;
 }
@@ -53,6 +66,8 @@ export class NetClient {
   private retry = 0;
   private retryTimer = 0;
   private pingTimer = 0;
+  private failures = 0;
+  private opened = false;
   token: string | undefined = loadToken();
   status: NetStatus = 'closed';
   rtt = 0;
@@ -83,7 +98,10 @@ export class NetClient {
       return;
     }
     this.ws = ws;
+    this.opened = false;
     ws.onopen = () => {
+      this.opened = true;
+      this.failures = 0;
       this.retry = 0;
       this.setStatus('open');
       this.send({ t: 'hello', v: PROTOCOL_VERSION, name: this.name, token: this.token });
@@ -108,15 +126,35 @@ export class NetClient {
       clearInterval(this.pingTimer);
       this.ws = null;
       if (ev.code === 4000 || ev.code === 4001) this.wanted = false;
-      if (this.wanted) this.scheduleRetry();
-      else this.setStatus('closed');
+      if (ev.code === 1008) {
+        // Refused by policy (origin / abuse): retrying would not help.
+        this.wanted = false;
+        this.setStatus('refused');
+        return;
+      }
+      if (!this.wanted) {
+        this.setStatus('closed');
+        return;
+      }
+      if (ev.code === 1013) {
+        // Server at capacity: tell the player, retry calmly.
+        this.setStatus('busy');
+        this.scheduleRetry(10_000);
+        return;
+      }
+      if (!this.opened && ++this.failures >= 3) {
+        this.setStatus('unavailable');
+        this.scheduleRetry(15_000);
+        return;
+      }
+      this.scheduleRetry();
     };
     ws.onerror = () => undefined;
   }
 
-  private scheduleRetry(): void {
-    this.setStatus('reconnecting');
-    const delay = Math.min(8000, 500 * 2 ** this.retry++);
+  private scheduleRetry(fixedDelay?: number): void {
+    if (fixedDelay === undefined) this.setStatus('reconnecting');
+    const delay = fixedDelay ?? Math.min(8000, 500 * 2 ** this.retry++);
     clearTimeout(this.retryTimer);
     this.retryTimer = window.setTimeout(() => this.wanted && this.open(), delay);
   }

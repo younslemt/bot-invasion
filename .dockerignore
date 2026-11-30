@@ -1,4 +1,14 @@
 node_modules
+dist
 artifacts
+docs
+tests
 .git
+.github
+.railway
+deploy
+*.md
 *.log
+*.jsonl
+.env
+.env.*

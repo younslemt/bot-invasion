@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'release/**']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Typecheck · tests · build · server smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Server starts and /health answers
+        run: |
+          PORT=8080 METRICS_KEY=ci-smoke-key-0123456789 node dist/server.cjs &
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8080/health && break; sleep 0.5; done
+          curl -fsS http://127.0.0.1:8080/health | grep '"ok":true'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/admin)" = "404"
+          curl -fsS -H "Authorization: Bearer ci-smoke-key-0123456789" http://127.0.0.1:8080/admin.json > /dev/null
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          retention-days: 7
+
+  browser-e2e:
+    name: Online multiplayer e2e (2 browsers)
+    runs-on: ubuntu-latest
+    needs: check
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npm run e2e:online
+
+  docker:
+    name: Docker image builds and serves /health
+    runs-on: ubuntu-latest
+    needs: check
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t bot-invasion:ci .
+      - run: |
+          docker run -d --name bi -p 8080:8080 -e METRICS_KEY=ci-docker-key-0123456789 bot-invasion:ci
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/health && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8080/health | grep '"ok":true'
+          docker logs bi

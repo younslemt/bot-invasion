@@ -4,7 +4,7 @@
 
 Jeu mobile d'action-stratégie en vue de dessus : un petit robot commandant recrute une armée dans une ville futuriste, tire, **pirate** les robots ennemis pour les voler, capture des bâtiments, évolue, et doit avoir la plus grande armée au bout de **3 minutes**.
 
-> **Statut v0.4** : multijoueur en ligne **autoritaire** fonctionnel (testé en local/LAN, non hébergé publiquement), Revanche, salles 2–8 places, **Meilleurs moments** (clips 9:16), **Défi du jour**, **AI Lab / AI Academy**, analytics anonymes. Détails honnêtes : [PROGRESS.md](PROGRESS.md).
+> **Statut v0.4.1-beta** : prêt pour une bêta publique web (Railway, HTTPS, WSS), **pas encore déployé** — aucune URL publique pour l'instant. Multijoueur en ligne autoritaire, Revanche, salles 2–8 places, Meilleurs moments (clips 9:16), Défi du jour, AI Lab / AI Academy, PWA installable, statistiques **pseudonymes et opt-in**. Détails : [PROGRESS.md](PROGRESS.md) · mise en ligne : [DEPLOYMENT.md](DEPLOYMENT.md) · [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) · [SECURITY.md](SECURITY.md) · [PRIVACY-DRAFT.md](PRIVACY-DRAFT.md).
 
 ## Jouer
 

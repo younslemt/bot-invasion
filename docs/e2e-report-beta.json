@@ -1,0 +1,75 @@
+{
+  "date": "2026-11-30T12:37:05.381Z",
+  "checks": [
+    {
+      "name": "beta badge visible",
+      "pass": true,
+      "detail": "BÊTA PUBLIQUE"
+    },
+    {
+      "name": "first visit: statistics consent banner (opt-in)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "nothing stored before the choice",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "service worker active (offline solo fallback)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "web app manifest (standalone, landscape, icons)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "privacy, terms and icons served",
+      "pass": true,
+      "detail": "200,200,200,200"
+    },
+    {
+      "name": "accept → random statistics id created",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "opt-in events reach the protected report",
+      "pass": true,
+      "detail": "installs 1, solo 1"
+    },
+    {
+      "name": "admin without key → 404",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "no runtime or CSP errors",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "refuse → no identifier, banner not shown again",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "iPhone (UA emulation): install help offered instead of a prompt",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "server at capacity → clear \"full\" message",
+      "pass": true,
+      "detail": "Le serveur multijoueur est complet pour le moment. Nouvel essai automatique… Le mode solo reste disponible."
+    },
+    {
+      "name": "server down → \"temporarily unavailable, solo still works\"",
+      "pass": true,
+      "detail": "Serveur multijoueur momentanément indisponible. Nouvel essai automatique… Le mode solo, le défi du jour et l’AI Lab restent disponibles."
+    }
+  ]
+}

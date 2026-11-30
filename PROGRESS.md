@@ -1,4 +1,28 @@
-# PROGRESS — état réel (30 novembre 2026, v0.4)
+# PROGRESS — état réel
+
+## v0.4.1-beta — préparation de la bêta publique (30 novembre 2026, 14 h)
+
+**Pas encore déployé : aucune URL publique n'existe.** Le dépôt est prêt ; la mise en ligne demande vos comptes GitHub et Railway et l'activation d'un plan payant (≈ 5–12 $/mois).
+
+| Vérification (exécutée dans cette session) | Résultat |
+|---|---|
+| `npm run typecheck` | ✅ 0 erreur |
+| `npm test` | ✅ **65/65** en ~63 s (dont sécurité : origine WebSocket, capacité, abus par IP, lobbys abandonnés, en-têtes/CSP, admin protégé, rétention des statistiques, config ; synchronisation tirs + piratages entre 2 clients) |
+| `npm run build` | ✅ client 282 Ko + service worker, manifeste, icônes, pages légales ; serveur 285 Ko autonome |
+| `npm run e2e` (solo, Chromium) | ✅ toutes les vérifications |
+| `npm run e2e:online` (serveur réel + 2 navigateurs) | ✅ 11/11 |
+| `npm run e2e:viral` | ✅ 11/11 |
+| `npm run e2e:beta` (consentement, PWA, pages légales, admin protégé, serveur plein, serveur coupé, aide iPhone par émulation) | ✅ 14/14 |
+| `npm run loadtest` (local, 2 vCPU partagés avec le générateur) | ✅ 2/8/20/50 joueurs stables (30 ticks/s, 0 déconnexion, 0 erreur, salles nettoyées) ; **100 joueurs : cœur saturé, RTT p95 ≈ 400 ms** → limite fixée à 12 salles / 100 connexions par instance |
+| Image Docker | ⛔ non construite ici (pas de démon Docker) — la CI la construit au premier push |
+| CI GitHub Actions | ⛔ écrite, jamais exécutée (pas de dépôt distant) |
+| Vrais téléphones (Android Chrome, iPhone Safari) | ⛔ non testés : tout le mobile a été vérifié par **émulation** Chromium (paysage, tactile, safe areas, user-agent iPhone). L'export vidéo et l'ajout à l'écran d'accueil sur iOS restent à tester sur appareil. |
+
+Bloqueurs restants (tous externes) : dépôt GitHub privé à créer ; compte Railway + plan + limite de dépense ; `METRICS_KEY` ; responsable et contact à inscrire dans les pages de confidentialité et conditions ; validation juridique des projets (mineurs, durée de conservation chez l'hébergeur) ; tests sur vrais téléphones.
+
+---
+
+## v0.4 (30 novembre 2026, matin)
 
 Légende : ✅ implémenté **et** testé automatiquement · 🟡 partiel · ⬜ planifié · ⛔ bloqué (dépend de vous ou d'un appareil).
 

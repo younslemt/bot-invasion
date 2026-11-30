@@ -1,5 +1,16 @@
+# dependencies & build output (rebuilt by CI / Docker)
 node_modules/
 dist/
 artifacts/
+coverage/
+# secrets & local data — never commit
+.env
+.env.*
+!.env.example
+deploy/.env
+*.jsonl
+data/
+# logs & OS files
 *.log
 .DS_Store
+Thumbs.db

@@ -3,7 +3,8 @@
 // Usage: node scripts/build.mjs [--serve] [--port=5173]
 import { build, context } from 'esbuild';
 import { createServer } from 'node:http';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -20,7 +21,11 @@ const options = {
   sourcemap: false,
   write: false,
   legalComments: 'none',
+  // Optional default game server for builds not served by it (Capacitor apps): BOT_SERVER_URL=https://jeu.example.com
+  define: { __SERVER_URL__: JSON.stringify(process.env.BOT_SERVER_URL ?? '') },
 };
+
+const STATIC = ['manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png', 'favicon.png', 'privacy.html', 'terms.html'];
 
 async function assemble(js) {
   const [html, css] = await Promise.all([
@@ -31,6 +36,11 @@ async function assemble(js) {
   const out = html.replace('/*__CSS__*/', () => css).replace('/*__JS__*/', () => safeJs);
   await mkdir(join(root, 'dist'), { recursive: true });
   await writeFile(join(root, 'dist/index.html'), out);
+  // PWA + legal pages served by the game server next to index.html. The service worker cache is keyed by the build hash.
+  const build = createHash('sha256').update(out).digest('hex').slice(0, 12);
+  for (const f of STATIC) await copyFile(join(root, 'src/static', f), join(root, 'dist', f));
+  const sw = await readFile(join(root, 'src/static/sw.js'), 'utf8');
+  await writeFile(join(root, 'dist/sw.js'), sw.replace('__BUILD__', build));
   return out.length;
 }
 

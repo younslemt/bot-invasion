@@ -1,34 +1,68 @@
-# DEPLOYMENT
+# DEPLOYMENT — bêta publique BOT INVASION (v0.4.1)
 
-> **Rien n'a été déployé.** Héberger le jeu sur Internet implique un coût (petit, mais réel) et un nom de domaine : cela nécessite **votre accord explicite**. Ce document décrit comment faire le moment venu.
+> **Statut : rien n'est déployé.** Aucune URL publique n'existe encore. Les étapes ci-dessous demandent vos comptes (GitHub, Railway) et l'activation d'un plan payant Railway : je ne les ai pas faites sans votre accord.
 
-## 1. Réseau local (gratuit, aujourd'hui)
-```bash
-npm install && npm run build
-npm run serve                      # écoute sur 0.0.0.0:8080
-```
-Les joueurs du même Wi-Fi ouvrent `http://<IP-du-PC>:8080`. Pare-feu : autoriser le port 8080.
+## Architecture de production
+Un seul service Node.js (`dist/server.cjs`) sert **sur la même origine HTTPS** :
+- la page du jeu (`/`), le manifeste PWA, l'icône, le service worker, `/privacy.html`, `/terms.html` ;
+- le WebSocket multijoueur `/ws` — le client utilise automatiquement `wss://` quand la page est en `https://` (aucune adresse codée en dur) ;
+- `/health` (contrôle de santé), `/a` (statistiques opt-in), `/admin` et `/metrics` (protégés par `METRICS_KEY`, sinon 404).
 
-## 2. Bêta publique sur une petite VM (kit prêt dans `deploy/`)
-Un seul processus Node sert la page **et** le WebSocket (`/ws`) ; Caddy devant obtient et renouvelle le certificat HTTPS automatiquement.
+Les salles vivent en mémoire : **une seule instance** (pas de réplique). Pas de base de données, pas de Redis, pas de Kubernetes, aucune API d'IA payante (les IA du jeu et l'AI Lab tournent dans le code existant).
 
-1. Créer une VM Ubuntu (2 vCPU / 4 Go, datacenter UE), ajouter votre clé SSH.
-2. Chez votre registraire, pointer un nom de domaine (ou sous-domaine) vers l'IP de la VM (enregistrement A).
-3. Copier le projet sur la VM (`scp bot-invasion-v0.4.zip root@IP:` puis `unzip`).
-4. Sur la VM : `cd bot-invasion/deploy && cp .env.example .env`, renseigner `DOMAIN` et `METRICS_KEY` (`openssl rand -hex 24`), puis `sh install.sh`.
-5. Vérifier `https://DOMAINE/health`, jouer sur `https://DOMAINE`, lire les métriques sur `https://DOMAINE/metrics?key=…`.
+## Option recommandée : Railway (déploiement depuis GitHub)
 
-Mise à jour : recopier le projet puis `docker compose up -d --build` dans `deploy/`.
+### Ce que Railway fournit (documentation officielle consultée le 30/11/2026)
+- Port : l'application doit écouter sur `0.0.0.0:$PORT` ; Railway injecte `PORT` → déjà géré (`HOST` vaut `0.0.0.0` par défaut).
+- HTTPS automatique et domaine `*.up.railway.app` ; domaine personnalisé possible.
+- WebSockets supportés en HTTP/1.1, sans limite de durée ni d'inactivité.
+- L'IP client arrive dans l'en-tête `X-Real-IP` → lu automatiquement (`TRUST_PROXY`, activé d'office quand `RAILWAY_ENVIRONMENT` existe).
+- Contrôle de santé : Railway attend un 200 sur `/health` avant de basculer le trafic vers un nouveau déploiement (il ne surveille plus ensuite ; le redémarrage après crash relève de la politique de redémarrage).
+- Volumes : montés en root → si l'image tourne en utilisateur `node`, mettre `RAILWAY_RUN_UID=0`.
+- Le fichier `railway.json` (Config as Code) est **déprécié** et non disponible pour les nouveaux services ; son remplaçant est l'Infrastructure as Code (`.railway/railway.ts`, fourni). Le plus simple reste la configuration dans le tableau de bord ci-dessous.
 
-Variables : `PORT` (8080), `HOST` (0.0.0.0), `TRUST_PROXY=1` (déjà mis dans le kit : IP client lue dans `X-Forwarded-For`, uniquement derrière le proxy), `METRICS_KEY` (ne jamais le committer), `ANALYTICS_FILE`, `MATCH_SECONDS`, `QUICK_WAIT_MS`, `ROOM_CAPACITY`.
+### Coût (à confirmer sur railway.com/pricing le jour de l'activation)
+- Plan **Hobby : 5 $/mois, dont 5 $ d'usage inclus** ; au-delà, l'usage (CPU, RAM, disque, trafic) est facturé à la seconde.
+- Tarifs à l'usage : 20 $ par vCPU·mois, 10 $ par Go de RAM·mois, 0,05 $ par Go sortant. Mesure locale : ~5 % d'un cœur par salle active de 5 joueurs, ~100–150 Mo de RAM. Estimation bêta : 1 service (~0,1–0,5 vCPU en moyenne selon l'affluence) + 1 Go de volume → **environ 5 à 12 $/mois** ; un serveur plein en permanence (12 salles) coûterait davantage (~15 $). Fixer une **limite de dépense** dans Railway (Usage → limits) pour rester dans le budget de 5–15 €.
 
-## 3. Avant d'ouvrir au public (checklist)
-- [ ] Votre accord sur l'hébergeur et le coût
-- [ ] Test de charge (nombre de salles par vCPU) et limite `maxRooms` ajustée
-- [ ] HTTPS + domaine
-- [ ] Mention d'information analytics (anonyme) / consentement si publication en stores (RGPD)
-- [ ] Sauvegarde du fichier analytics
-- [ ] Mesures sur 2–3 vrais téléphones
+### Étapes (vous, ~20 minutes)
+1. **GitHub** — créer un dépôt **privé** vide `bot-invasion` (sans README) sur `github.com/new` (avec votre compte GitHub, noté `VOTRE-COMPTE` ci-dessous). Puis, dans le dossier du projet :
+   ```bash
+   git remote add origin https://github.com/VOTRE-COMPTE/bot-invasion.git
+   git push -u origin main
+   git push origin release/v0.4.1-beta
+   ```
+   Avec le zip fourni : `git push --all origin` envoie `main` et la branche de release. Avant `railway config plan`, remplacer `CHANGE-ME` dans `.railway/railway.ts` par votre compte.
+2. **Railway** — `railway.com` → se connecter avec GitHub → **New Project → Deploy from GitHub repo → `bot-invasion`**. Railway détecte le `Dockerfile`.
+3. **Plan** — activer le plan Hobby (paiement : vous) et une limite de dépense (ex. 15 $).
+4. **Variables** (Service → Variables) :
+   | Variable | Valeur |
+   |---|---|
+   | `METRICS_KEY` | longue chaîne aléatoire (`openssl rand -hex 24`), à garder secrète |
+   | `TRUST_PROXY` | `1` |
+   | `ANALYTICS_FILE` | `/data/analytics.jsonl` |
+   | `RAILWAY_RUN_UID` | `0` (nécessaire avec le volume) |
+   | `MAX_ROOMS` / `MAX_CONNECTIONS` / `MAX_PER_IP` | `12` / `100` / `6` (défauts, issus du test de charge) |
+5. **Volume** — clic droit sur le service → *Attach volume* → chemin de montage `/data` (1 Go suffit).
+6. **Santé & redémarrage** — Settings → Deploy : *Healthcheck path* `/health`, *Restart policy* `On failure`. Région : Europe (ex. `europe-west4`).
+7. **Domaine** — Settings → Networking → *Generate Domain* → vous obtenez `https://bot-invasion-xxxx.up.railway.app`.
+8. **Vérifier** (voir RELEASE_CHECKLIST.md) : `/health` → `{"ok":true,…}` ; ouvrir l'URL sur deux téléphones, créer une salle, inviter, jouer, revanche ; `/admin` avec l'en-tête `Authorization: Bearer <METRICS_KEY>` (ou `?key=` dans le navigateur, à éviter sur un poste partagé).
+9. **Mises à jour** : chaque `git push` sur `main` redéploie (CI GitHub verte d'abord). Le serveur prévient les joueurs (« le serveur redémarre ») ; les matchs en cours sont perdus → déployer en heure creuse.
 
-## 4. Mobile natif (plus tard)
-Capacitor emballe le même `dist/index.html` pour Android/iOS ; l'appli se connecte au serveur via `?server=` ou une URL compilée.
+### Option IaC (facultative)
+`.railway/railway.ts` décrit le même service (source GitHub, `/health`, 1 réplique en `europe-west4`, volume `/data`, variables, `METRICS_KEY` conservé). `railway config plan` pour prévisualiser, `railway config apply` pour appliquer. Non testé ici (CLI Railway indisponible dans cet environnement).
+
+## Variables d'environnement
+Voir `.env.example` (toutes documentées). Les limites dépassées produisent un refus propre : `busy` (connexions), `server_full` (salles), `rate_limit` (créations/actions), message clair côté joueur, et le mode solo reste disponible.
+
+## Que se passe-t-il à pleine capacité ?
+- Au-delà de `MAX_CONNECTIONS` ou `MAX_PER_IP` : la connexion est fermée avec le code 1013 ; le jeu affiche « serveur complet » et réessaie toutes les 10 s.
+- Au-delà de `MAX_ROOMS` : création refusée (`server_full`), message « serveur plein ».
+- Rien n'est mis en file d'attente côté serveur : la consommation de ressources reste bornée.
+
+## Alternatives
+- **VM + Docker + Caddy** (`deploy/`) : Hetzner ~6 € HT/mois, HTTPS automatique via Caddy, plus de maintenance (mises à jour système).
+- **Local / LAN** : `npm run build && npm run serve` → `http://<IP-du-PC>:8080`.
+
+## Retour arrière
+Railway → Deployments → *Redeploy* d'un déploiement précédent. Les données statistiques sont dans le volume et survivent aux redéploiements.

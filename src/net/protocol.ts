@@ -57,7 +57,7 @@ export type ServerMsg =
   | { t: 'rematch'; code: string; from: string }
   | { t: 'replay'; data: Replay };
 
-export type ErrorCode = 'version' | 'bad_message' | 'rate_limit' | 'room_not_found' | 'room_full' | 'not_host' | 'server_full' | 'already_in_room' | 'not_in_room';
+export type ErrorCode = 'version' | 'bad_message' | 'rate_limit' | 'room_not_found' | 'room_full' | 'not_host' | 'server_full' | 'already_in_room' | 'not_in_room' | 'server_error' | 'lobby_expired' | 'server_restart';
 
 /** Interest-managed world snapshot. Numbers are quantised integers. */
 export interface WireSnapshot {

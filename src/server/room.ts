@@ -65,6 +65,7 @@ export class Room {
   rematchCode: string | null = null;
   emptySince = 0;
   private lastLobbySec = -1;
+  readonly createdAt: number;
 
   constructor(
     readonly code: string,
@@ -72,6 +73,7 @@ export class Room {
     readonly opts: RoomOptions,
     now: number,
   ) {
+    this.createdAt = now;
     this.startAt = isPrivate ? null : now + opts.quickWaitMs;
   }
 

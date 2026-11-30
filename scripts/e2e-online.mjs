@@ -24,6 +24,7 @@ const browser = await chromium.launch();
 try {
   const ctxA = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, locale: 'fr-FR' });
   const ctxB = await browser.newContext({ viewport: { width: 1280, height: 720 }, locale: 'en-US' });
+  for (const c of [ctxA, ctxB]) await c.addInitScript(() => localStorage.setItem('botinvasion.consent', 'no'));
   const A = await ctxA.newPage();
   const B = await ctxB.newPage();
   const errs = [];
