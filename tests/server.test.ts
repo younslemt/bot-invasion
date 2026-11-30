@@ -233,3 +233,44 @@ test('client mirror: applying snapshots rebuilds a consistent world', async () =
   assert.equal(mirror.buildings.length, last.b.length);
   a.ws.close();
 });
+
+test('revenge challenge: rematch room with the same opponents; creator capacity', async () => {
+  const s = await server({ durationSec: 3 });
+  const a = await client(s.port, 'Ann');
+  const b = await client(s.port, 'Ben');
+  await a.wait('welcome');
+  await b.wait('welcome');
+  a.send({ t: 'create', cap: 3 });
+  const lobby = await a.wait('lobby');
+  assert.equal(lobby.capacity, 3);
+  b.send({ t: 'join', code: lobby.code });
+  await a.wait('lobby', 3000, (m) => m.slots.length === 2);
+  a.send({ t: 'start' });
+  const st = await a.wait('start');
+  assert.equal(st.players.length, 3);
+  await a.wait('end', 8000);
+  await b.wait('end', 2000);
+  b.send({ t: 'rematch' });
+  const offer = await a.wait('rematch');
+  assert.equal(offer.from, 'Ben');
+  a.send({ t: 'rematch' });
+  const l2 = await a.wait('lobby', 3000, (m) => m.code === offer.code && m.slots.length === 2);
+  assert.equal(l2.private, true);
+  assert.notEqual(l2.code, lobby.code);
+  a.ws.close();
+  b.ws.close();
+});
+
+test('analytics beacon: whitelisted anonymous events aggregate into product metrics', async () => {
+  const s = await server();
+  const iid = 'a'.repeat(32);
+  const now = Date.now();
+  const ev = (n: string, extra: Record<string, unknown> = {}) => ({ n, t: now, i: iid, s: 's1', ...extra });
+  const res = await fetch(`http://127.0.0.1:${s.port}/a`, { method: 'POST', body: JSON.stringify([ev('app_open'), ev('match_end', { p: { rank: 1 } }), ev('invite_share'), ev('invite_open'), ev('evil_event'), { n: 'app_open', t: 'x' }]) });
+  assert.equal(res.status, 204);
+  const m = (await (await fetch(`http://127.0.0.1:${s.port}/metrics`)).json()) as Record<string, number>;
+  assert.equal(m.installs, 1);
+  assert.equal(m.invitesSent, 1);
+  assert.equal(m.inviteConversion, 1);
+  assert.equal(m.matchesPerPlayer, 1);
+});

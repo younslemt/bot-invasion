@@ -616,6 +616,11 @@ export class GameSession {
         case 'finalCountdown':
           sfx?.play('tick');
           break;
+        case 'overload':
+          sfx?.play('event');
+          hud?.centerMsg(`<span class="crash">${t('overload')}</span>`, now, 1800, 'final');
+          fx.addShake(4);
+          break;
         case 'phase':
           if (e.phase === 'playing') {
             sfx?.play('go');

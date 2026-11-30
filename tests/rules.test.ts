@@ -291,7 +291,10 @@ test('hack difficulty depends on class, health, hackers and guardians', () => {
   assert.ok(hackTimeSec(w, a, t) < base * 0.85, 'hackers help');
   frozenUnit(w, b, t.x + 20, t.y, 'guardian');
   w.rebuildGrid();
-  assert.ok(hackTimeSec(w, a, t) > base * 0.85, 'defending guardians resist');
+  const guarded = hackTimeSec(w, a, t);
+  assert.ok(guarded > base * 0.85, 'defending guardians resist');
+  w.overload = true;
+  assert.ok(hackTimeSec(w, a, t) < guarded * 0.7, 'overload makes last-second hacks faster');
 });
 
 test('chain hacking is bounded by size, energy, cooldown and guardians', () => {
@@ -517,20 +520,23 @@ test('events: bounty hunt rewards whoever destroys the marked leader', () => {
 
 // ------------------------------------------------------------------ match, scoring, input, sync
 
-test('match timing: countdown, 5-minute default, final assault, then frozen', () => {
-  assert.equal(CONFIG.match.durationSec, 300);
+test('match timing: countdown, 3-minute default, final assault, overload, then frozen', () => {
+  assert.equal(CONFIG.match.durationSec, 180);
   const w = sandbox(2, { countdownSec: 3, durationSec: 70 });
   assert.equal(w.phase, 'countdown');
   steps(w, secToTicks(3));
   assert.equal(w.phase, 'playing');
   let finalAssault = false;
+  let overload = false;
   let countdown = 0;
   steps(w, secToTicks(70), () => {
     finalAssault ||= w.events.some((e) => e.t === 'finalAssault');
+    overload ||= w.events.some((e) => e.t === 'overload');
     countdown += w.events.filter((e) => e.t === 'finalCountdown').length;
   });
   assert.equal(w.phase, 'ended');
   assert.ok(finalAssault && w.finalAssault);
+  assert.ok(overload && w.overload, 'overload phase in the last seconds');
   assert.ok(countdown >= 9);
   const h = w.hash();
   steps(w, 30);

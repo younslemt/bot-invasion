@@ -16,7 +16,7 @@ test('determinism: same seed → identical state; different seed → different',
   assert.notEqual(a.hash(), c.hash());
 });
 
-test('full 5-minute AI matches: valid every tick, every strategic mechanic used', () => {
+test('full AI matches (3 min): valid every tick, every strategic mechanic used', () => {
   const totals: Record<string, number> = {};
   let ticks = 0;
   let ms = 0;
@@ -77,7 +77,8 @@ test('arena events: seeded, announced before activation, none in the last second
   };
   const l1 = run(5);
   assert.deepEqual(l1, run(5));
-  assert.ok(l1.filter((s) => s.startsWith('S:')).length >= 4, l1.join(','));
+  assert.ok(l1.filter((s) => s.startsWith('S:')).length >= 3, l1.join(','));
+  void 0;
 });
 
 test('stress: large armies and crossfire stay valid and affordable', () => {

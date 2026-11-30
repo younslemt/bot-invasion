@@ -631,7 +631,8 @@ export class Renderer {
         ctx.font = '800 11px system-ui, -apple-system, Segoe UI, sans-serif';
         ctx.lineWidth = 3;
         ctx.strokeStyle = 'rgba(4,8,20,0.9)';
-        const text = `${glyph}${label} · ${CONFIG.tiers[p.tier]!.name} · ${world.score(p)}`;
+        const bot = p.isAI && p.id !== this.opts.localId ? '🤖 ' : '';
+        const text = `${glyph}${bot}${label} · ${CONFIG.tiers[p.tier]!.name} · ${world.score(p)}`;
         ctx.strokeText(text, px, top - 2);
         ctx.fillStyle = col;
         ctx.fillText(text, px, top - 2);

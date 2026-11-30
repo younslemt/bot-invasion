@@ -86,7 +86,7 @@ export function hackTimeSec(w: World, p: Player, t: Unit): number {
   });
   const hackerBonus = Math.min(CONFIG.hackerUnit.bonusMax, hackers * CONFIG.hackerUnit.bonusPer);
   const power = w.tierSpec(p).hackPower * (1 + hackerBonus);
-  if (t.cls === 'golden' && t.role === 'neutral') return h.goldenTimeSec / power;
+  if (t.cls === 'golden' && t.role === 'neutral') return (h.goldenTimeSec * (w.overload ? CONFIG.match.overloadHackMult : 1)) / power;
   const owner = w.players[t.owner]!;
   let guards = 0;
   w.grid.query(t.x, t.y, CONFIG.guardian.auraRadius, (u) => {
@@ -100,7 +100,8 @@ export function hackTimeSec(w: World, p: Player, t: Unit): number {
   const network = Math.min(h.networkStrengthMax, near * h.networkStrengthPer);
   const hpFactor = h.minHpFactor + (1 - h.minHpFactor) * Math.max(0, t.hp / t.maxHp);
   const stunned = w.isStunned(t) ? h.stunnedTargetMult : 1;
-  return (h.baseTimeSec * CONFIG.classes[t.cls].hackMult * hpFactor * (1 + resist) * (1 + network) * stunned) / power;
+  const overload = w.overload ? CONFIG.match.overloadHackMult : 1;
+  return (h.baseTimeSec * CONFIG.classes[t.cls].hackMult * hpFactor * (1 + resist) * (1 + network) * stunned * overload) / power;
 }
 
 export function cancelHack(w: World, p: Player, reason: 'range' | 'shield' | 'interrupted' | 'lost'): void {
@@ -169,7 +170,7 @@ function completeHack(w: World, p: Player, t: Unit): void {
 export function convert(w: World, t: Unit, a: Player): number {
   const d = w.players[t.owner]!;
   const ch = CONFIG.chain;
-  const maxTotal = ch.maxTotal + w.tierSpec(a).chainBonus;
+  const maxTotal = ch.maxTotal + w.tierSpec(a).chainBonus + (w.overload ? CONFIG.match.overloadChainBonus : 0);
   const chainIds: number[] = [];
   if (w.tick >= a.chainReadyAt) {
     // Children in the defender's network = followers relaying through the hacked robot.

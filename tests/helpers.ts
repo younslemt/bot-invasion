@@ -1,4 +1,5 @@
 import { World, type WorldOptions } from '../src/sim/world.ts';
+import { CONFIG } from '../src/shared/config.ts';
 import type { PlayerInput, Player, Unit, UnitClass } from '../src/shared/types.ts';
 import type { PersonalityKind } from '../src/shared/types.ts';
 
@@ -18,7 +19,7 @@ export function sandbox(players = 2, extra: Partial<WorldOptions> = {}): World {
 
 const KINDS: PersonalityKind[] = ['aggressive', 'expansionist', 'hacker', 'defender', 'opportunist'];
 
-export function aiMatch(seed: number, durationSec = 300, players = 5): World {
+export function aiMatch(seed: number, durationSec: number = CONFIG.match.durationSec, players = 5): World {
   return new World({
     seed,
     durationSec,

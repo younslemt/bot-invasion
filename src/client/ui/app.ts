@@ -10,6 +10,7 @@ import { getLang, setLang, t, type StringKey } from '../strings.ts';
 import { Hud } from './hud.ts';
 import { defaultServerUrl, NetClient, normaliseServer } from '../net.ts';
 import type { MatchSetup, ServerMsg } from '../../net/protocol.ts';
+import { analytics } from '../analytics.ts';
 
 type ScreenName = 'splash' | 'menu' | 'matchmaking' | 'game' | 'results' | 'collection' | 'profile' | 'settings' | 'online' | 'lobby';
 
@@ -42,6 +43,7 @@ export class App {
   private net: NetClient | null = null;
   private netNotice = '';
   private lastWasOnline = false;
+  private dailyMode = false;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -95,8 +97,10 @@ export class App {
 
   boot(): void {
     this.startDemo();
+    analytics.track('app_open', { via: this.params.get('join') ? 'invite' : 'direct' });
     const join = this.params.get('join');
     if (join && /^[A-Za-z0-9]{4}$/.test(join)) {
+      analytics.track('invite_open', { code: join.toUpperCase() });
       this.goMenu();
       this.showOnline();
       this.netAction({ t: 'join', code: join.toUpperCase() });
@@ -275,6 +279,7 @@ export class App {
   }
 
   startMatch(): void {
+    analytics.track('match_start', { mode: 'solo' });
     this.stopDemo();
     this.set('game', '');
     this.hud.show(true);
@@ -324,6 +329,8 @@ export class App {
 
   private showResults(r: MatchResult): void {
     this.lastWasOnline = !!this.session?.online;
+    const myId = this.session?.playerId ?? 0;
+    analytics.track('match_end', { mode: this.lastWasOnline ? 'online' : this.dailyMode ? 'daily' : 'solo', rank: r.localRank, army: r.finalArmy });
     // Rewards are cosmetic progression only (XP): no currency, no gameplay advantage.
     const placeBonus = [80, 45, 25, 10, 0][r.localRank - 1] ?? 0;
     const xp = 25 + r.finalArmy + r.stats.stolen * 3 + r.stats.buildingsCaptured * 8 + r.stats.eventsWon * 12 + r.stats.highestTier * 6 + placeBonus;
@@ -353,7 +360,7 @@ export class App {
         <div class="res-left">
           <h2 class="res-title">${title}</h2>
           <ol class="podium">${r.ranking
-            .map((e) => `<li class="${e.playerId === 0 ? 'me' : ''}"><span class="pos">${e.rank}</span><i style="background:${cols[e.playerId]}"></i><span class="nm">${e.playerId === 0 ? t('you') : esc(e.name)}</span><b>${e.robots}</b></li>`)
+            .map((e) => `<li class="${e.playerId === myId ? 'me' : ''}"><span class="pos">${e.rank}</span><i style="background:${cols[e.playerId]}"></i><span class="nm">${e.playerId === myId ? t('you') : `${e.isAI ? '🤖 ' : ''}${esc(e.name)}`}</span><b>${e.robots}</b></li>`)
             .join('')}</ol>
           <p class="tiebreak">${t('tieBreak')}</p>
         </div>
@@ -368,6 +375,7 @@ export class App {
             <div class="xp-bar"><div class="xp-fill" style="width:${(after.into / after.need) * 100}%"></div></div>
           </div>
           <div class="res-actions">
+            ${this.lastWasOnline ? `<button class="online-btn" data-go="revenge">⚔ ${t('revenge')}</button>` : ''}
             <button class="play-btn" data-go="again">${t('playAgain')}</button>
             <button class="sec-btn" data-go="menu">${t('menu')}</button>
           </div>
@@ -375,6 +383,10 @@ export class App {
       </div>`,
     );
     const wasOnline = this.lastWasOnline;
+    this.on('[data-go="revenge"]', () => {
+      analytics.track('rematch_request', {});
+      this.net?.send({ t: 'rematch' });
+    });
     this.on('[data-go="again"]', () => (wasOnline ? this.showOnline() : this.goMatchmaking()));
     this.on('[data-go="menu"]', () => this.goMenu());
   }
@@ -545,6 +557,19 @@ export class App {
       case 'end':
         this.session?.finishOnline(m.ranking, m.stats);
         break;
+      case 'rematch': {
+        if (this.current !== 'results') break;
+        const btn = this.screen.querySelector<HTMLButtonElement>('[data-go="revenge"]');
+        if (btn) {
+          btn.textContent = `⚔ ${m.from} ${t('revengeOffer')}`;
+          btn.classList.add('offer');
+          btn.onclick = () => {
+            analytics.track('rematch_accept', {});
+            this.net?.send({ t: 'rematch' });
+          };
+        }
+        break;
+      }
       case 'error': {
         const key = (`err_${m.code}` as StringKey) in { err_room_not_found: 1, err_room_full: 1, err_version: 1, err_server_full: 1 } ? (`err_${m.code}` as StringKey) : 'err_generic';
         if (this.current === 'online' || this.current === 'lobby') this.showOnline(t(key));
@@ -567,7 +592,8 @@ export class App {
         <div class="row"><span class="netstate">${t('server')}</span><input class="srv" placeholder="192.168.1.20:8080" value="${esc(shown)}" /></div>
         <div class="opts">
           <button class="opt go" data-o="quick"><b>${t('quickOnline')}</b><span>${t('quickOnlineSub')}</span></button>
-          <button class="opt" data-o="create"><b>${t('createRoom')}</b><span>${t('createRoomSub')}</span></button>
+          <div class="opt"><b>${t('createRoom')}</b><span>${t('createRoomSub')}</span>
+            <div class="row"><label class="netstate">${t('seats')} <select class="cap">${[2, 3, 4, 5, 6, 7, 8].map((n) => `<option ${n === 5 ? 'selected' : ''}>${n}</option>`).join('')}</select></label><button class="sec-btn" data-o="create">${t('createRoom')}</button></div></div>
           <div class="opt"><b>${t('joinRoom')}</b><div class="row"><input class="code" maxlength="4" placeholder="${t('roomCode')}" /><button class="sec-btn" data-o="join">${t('joinRoom')}</button></div></div>
         </div>
       </div>`,
@@ -595,7 +621,8 @@ export class App {
     });
     this.on('[data-o="create"]', () => {
       saveSrv();
-      this.netAction({ t: 'create' });
+      const cap = Number(this.screen.querySelector<HTMLSelectElement>('.cap')?.value ?? 5);
+      this.netAction({ t: 'create', cap });
     });
     this.on('[data-o="join"]', () => {
       saveSrv();
@@ -640,6 +667,7 @@ export class App {
 
   private async shareLink(link: string, code: string): Promise<void> {
     const text = `${t('challengeText')} ${code}`;
+    analytics.track('invite_share', { channel: 'share' in navigator ? 'native' : 'copy' });
     try {
       if (navigator.share) {
         await navigator.share({ title: 'BOT INVASION', text, url: link });
@@ -666,6 +694,7 @@ export class App {
 
   private startOnlineMatch(setup: MatchSetup): void {
     if (!this.net) return;
+    analytics.track('match_start', { mode: 'online', humans: setup.players.filter((p) => !p.isAI).length });
     this.session?.stop();
     this.stopDemo();
     this.set('game', '');

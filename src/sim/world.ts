@@ -86,6 +86,7 @@ export class World {
   readonly matchTicks: number;
   readonly endTick: number;
   finalAssault = false;
+  overload = false;
 
   units: Unit[] = [];
   private readonly byId = new Map<number, Unit>();
@@ -389,6 +390,7 @@ export class World {
       peak: p.stats.peak,
       stolen: p.stats.stolen,
       recruited: p.stats.recruited,
+      isAI: p.isAI,
     }));
   }
 
@@ -499,6 +501,10 @@ export class World {
     if (!this.finalAssault && left <= CONFIG.match.finalAssaultSec) {
       this.finalAssault = true;
       this.events.push({ t: 'finalAssault' });
+    }
+    if (!this.overload && left <= CONFIG.match.overloadSec) {
+      this.overload = true;
+      this.events.push({ t: 'overload' });
     }
     if (left <= CONFIG.match.finalCountdownSec && left > 0 && (this.endTick - this.tick) % CONFIG.tickRate === 0) {
       this.events.push({ t: 'finalCountdown', sec: Math.round(left) });

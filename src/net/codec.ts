@@ -113,7 +113,7 @@ export function encodeSnapshot(w: World, me: number, ack: number, events: readon
     t: 's',
     k: tick,
     ph: PHASES.indexOf(w.phase) as 0 | 1 | 2,
-    fa: w.finalAssault ? 1 : 0,
+    fa: ((w.finalAssault ? 1 : 0) | (w.overload ? 2 : 0)),
     ack,
     p,
     me: [Math.max(0, mp.shieldReadyAt - tick), Math.max(0, mp.dashReadyAt - tick), Math.max(0, mp.hackReadyAt - tick)],
@@ -137,7 +137,8 @@ export function applySnapshot(w: World, s: WireSnapshot, me: number): void {
   const tick = s.k;
   w.tick = tick;
   w.phase = PHASES[s.ph]!;
-  w.finalAssault = s.fa === 1;
+  w.finalAssault = (s.fa & 1) === 1;
+  w.overload = (s.fa & 2) === 2;
   w.events.length = 0;
 
   s.p.forEach((a, i) => {

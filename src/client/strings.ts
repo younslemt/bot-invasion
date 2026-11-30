@@ -1,7 +1,7 @@
 export type Lang = 'fr' | 'en';
 
 const fr = {
-  tagline: 'Connecte. Hacke. Combats. Domine.',
+  tagline: 'Connect. Infect. Conquer.',
   tapToStart: 'Touchez pour commencer',
   play: 'JOUER',
   collection: 'Collection',
@@ -141,12 +141,17 @@ const fr = {
   shareLink: 'Inviter (lien)',
   linkCopied: 'Lien copié !',
   challengeText: 'Je te défie sur BOT INVASION ! Salle',
+  overload: 'SURCHARGE ! Hacks ×1,7',
+  revenge: 'REVANCHE',
+  revengeOffer: 'veut une revanche !',
+  seats: 'Places',
+  tagline2: 'One Bot. One Army. One Winner.',
 };
 
 export type StringKey = keyof typeof fr;
 
 const en: Record<StringKey, string> = {
-  tagline: 'Connect. Hack. Fight. Dominate.',
+  tagline: 'Connect. Infect. Conquer.',
   tapToStart: 'Tap to start',
   play: 'PLAY',
   collection: 'Collection',
@@ -286,6 +291,11 @@ const en: Record<StringKey, string> = {
   shareLink: 'Invite (link)',
   linkCopied: 'Link copied!',
   challengeText: 'I challenge you on BOT INVASION! Room',
+  overload: 'OVERLOAD! Hacks ×1.7',
+  revenge: 'REVENGE',
+  revengeOffer: 'wants a rematch!',
+  seats: 'Seats',
+  tagline2: 'One Bot. One Army. One Winner.',
 };
 
 const tables: Record<Lang, Record<StringKey, string>> = { fr, en };

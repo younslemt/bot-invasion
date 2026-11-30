@@ -15,7 +15,10 @@ export const BTN = { fire: 1, hack: 2, shield: 4, dash: 8 } as const;
 export type ClientMsg =
   | { t: 'hello'; v: number; name: string; token?: string }
   | { t: 'quick' }
-  | { t: 'create' }
+  /** Private room; creators can set the capacity (Creator Arena, 2–8). */
+  | { t: 'create'; cap?: number }
+  /** Revenge Challenge: after a match, open (or join) a private rematch room with the same opponents. */
+  | { t: 'rematch' }
   | { t: 'join'; code: string }
   | { t: 'start' }
   | { t: 'leave' }
@@ -47,7 +50,8 @@ export type ServerMsg =
   | WireSnapshot
   | { t: 'end'; ranking: RankEntry[]; stats: PlayerStats[] }
   | { t: 'error'; code: ErrorCode; msg: string }
-  | { t: 'pong'; c: number; k: number };
+  | { t: 'pong'; c: number; k: number }
+  | { t: 'rematch'; code: string; from: string };
 
 export type ErrorCode = 'version' | 'bad_message' | 'rate_limit' | 'room_not_found' | 'room_full' | 'not_host' | 'server_full' | 'already_in_room' | 'not_in_room';
 
@@ -57,7 +61,8 @@ export interface WireSnapshot {
   /** Server tick. */
   k: number;
   ph: 0 | 1 | 2;
-  fa: 0 | 1;
+  /** bit 0 = final assault, bit 1 = overload. */
+  fa: number;
   /** Last input sequence applied for this client (reconciliation). */
   ack: number;
   /** Players: [alive, tier, energy, followers, shieldLeft, dashLeft, hackTarget, hackProg%, aim*100, weaponIdx|-1, weaponLeft, bounty, ai, aimAge, fireAge, hp] */

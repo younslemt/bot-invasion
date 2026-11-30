@@ -223,6 +223,7 @@ export type GameEvent =
   | { t: 'weaponPickup'; player: number; weapon: WeaponId }
   | { t: 'phase'; phase: MatchPhase }
   | { t: 'finalAssault' }
+  | { t: 'overload' }
   | { t: 'finalCountdown'; sec: number };
 
 export interface RankEntry {
@@ -233,4 +234,5 @@ export interface RankEntry {
   peak: number;
   stolen: number;
   recruited: number;
+  isAI: boolean;
 }

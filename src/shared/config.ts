@@ -56,11 +56,16 @@ export const CONFIG = {
   tickRate: 30,
 
   match: {
-    durationSec: 300,
+    /** Viral-first format: short, intense 3-minute matches. */
+    durationSec: 180,
     countdownSec: 3,
     /** Final Assault phase length (last N seconds). */
-    finalAssaultSec: 60,
+    finalAssaultSec: 45,
     finalCountdownSec: 10,
+    /** Last seconds: OVERLOAD — hacks faster and longer chains, for last-second comebacks. */
+    overloadSec: 15,
+    overloadHackMult: 0.6,
+    overloadChainBonus: 2,
     playerCount: 5,
     maxPlayers: 8,
   },
@@ -211,12 +216,12 @@ export const CONFIG = {
   },
 
   events: {
-    firstAtSec: 30,
-    minGapSec: 30,
-    maxGapSec: 40,
+    firstAtSec: 20,
+    minGapSec: 24,
+    maxGapSec: 30,
     /** Announcement countdown before activation. */
-    announceSec: 6,
-    noEventLastSec: 20,
+    announceSec: 5,
+    noEventLastSec: 12,
     supplyDrop: { durationSec: 30, pickupRadius: 42, rewardSec: 40, weapons: ['rapid', 'heavy', 'emp'] as WeaponId[] },
     goldenRobot: { durationSec: 40, bonusWorkers: 2 },
     dataHeist: { durationSec: 35, radius: 110, captureSec: 6, rewardRobots: 6 },

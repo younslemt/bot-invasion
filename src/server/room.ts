@@ -57,6 +57,8 @@ export class Room {
   private acc = 0;
   private lastStep = 0;
   endedAt = 0;
+  /** Revenge Challenge: private room opened from this one after the match. */
+  rematchCode: string | null = null;
   emptySince = 0;
   private lastLobbySec = -1;
 

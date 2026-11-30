@@ -19,6 +19,8 @@ import { isFiniteNumber } from '../shared/math.ts';
 import { PROTOCOL_VERSION, sanitizeName, WS_PATH, type ClientMsg, type ErrorCode, type ServerMsg } from '../net/protocol.ts';
 import { makeCode, Room, type Conn, type Member, type RoomOptions } from './room.ts';
 import { CONFIG } from '../shared/config.ts';
+import { MetricsStore, validEvent } from '../shared/analytics.ts';
+import { appendFile } from 'node:fs';
 
 export interface ServerOptions {
   port: number;
@@ -87,10 +89,15 @@ export function parseClientMsg(raw: string): ClientMsg | null {
     case 'join':
       if (typeof m.code !== 'string' || !/^[A-Za-z0-9]{4}$/.test(m.code)) return null;
       return { t: 'join', code: m.code.toUpperCase() };
+    case 'create': {
+      if (m.cap === undefined) return { t: 'create' };
+      if (!Number.isInteger(m.cap) || (m.cap as number) < 2 || (m.cap as number) > CONFIG.match.maxPlayers) return null;
+      return { t: 'create', cap: m.cap as number };
+    }
     case 'quick':
-    case 'create':
     case 'start':
     case 'leave':
+    case 'rematch':
       return { t: m.t };
     case 'ping':
       return isFiniteNumber(m.c) ? { t: 'ping', c: m.c } : null;
@@ -127,16 +134,52 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   const sessions = new Set<Session>();
   const perIp = new Map<string, number>();
   const started = Date.now();
+  const metrics = new MetricsStore();
+  const analyticsFile = process.env.ANALYTICS_FILE;
 
   const http: Server = createServer((req: IncomingMessage, res: ServerResponse) => {
     const url = (req.url ?? '/').split('?')[0];
     const headers = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store' };
+    if (req.method === 'POST' && url === '/a') {
+      // Anonymous analytics beacon: JSON array, 16 KB max, whitelisted events only.
+      let body = '';
+      let tooBig = false;
+      req.on('data', (c: Buffer) => {
+        body += c.toString();
+        if (body.length > 16_384) {
+          tooBig = true;
+          req.destroy();
+        }
+      });
+      req.on('end', () => {
+        if (tooBig) return;
+        let n = 0;
+        try {
+          const arr = JSON.parse(body) as unknown;
+          if (Array.isArray(arr)) {
+            for (const e of arr.slice(0, 50)) {
+              if (!validEvent(e)) continue;
+              metrics.ingest(e);
+              n++;
+              if (analyticsFile) appendFile(analyticsFile, JSON.stringify(e) + '\n', () => undefined);
+            }
+          }
+        } catch {
+          /* ignore malformed beacons */
+        }
+        res.writeHead(204, headers).end();
+        void n;
+      });
+      return;
+    }
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.writeHead(405, headers).end();
       return;
     }
     if (url === '/' || url === '/index.html') {
       res.writeHead(200, { ...headers, 'content-type': 'text/html; charset=utf-8' }).end(html);
+    } else if (url === '/metrics' && (!process.env.METRICS_KEY || (req.url ?? '').includes(`key=${process.env.METRICS_KEY}`))) {
+      res.writeHead(200, { ...headers, 'content-type': 'application/json' }).end(JSON.stringify(metrics.summary()));
     } else if (url === '/health') {
       const s = stats();
       res.writeHead(200, { ...headers, 'content-type': 'application/json' }).end(JSON.stringify({ ok: true, version: PROTOCOL_VERSION, uptimeSec: Math.round((Date.now() - started) / 1000), ...s }));
@@ -229,9 +272,24 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       case 'create': {
         if (s.room && s.room.state !== 'ended') return error(s, 'already_in_room', 'leave first');
         if (rooms.size >= maxRooms) return error(s, 'server_full', 'too many rooms');
-        const room = new Room(makeCode(new Set(rooms.keys())), true, roomOpts, now);
+        const room = new Room(makeCode(new Set(rooms.keys())), true, { ...roomOpts, capacity: msg.cap ?? roomOpts.capacity }, now);
         rooms.set(room.code, room);
-        log(`room ${room.code} (private) created by ${s.member.name}`);
+        log(`room ${room.code} (private, ${room.opts.capacity} seats) created by ${s.member.name}`);
+        enter(s, room, now);
+        return;
+      }
+      case 'rematch': {
+        const old = s.room;
+        if (!old || old.state !== 'ended') return error(s, 'not_in_room', 'no finished match');
+        let room = old.rematchCode ? rooms.get(old.rematchCode) : undefined;
+        if (!room || !room.canJoin()) {
+          if (rooms.size >= maxRooms) return error(s, 'server_full', 'too many rooms');
+          room = new Room(makeCode(new Set(rooms.keys())), true, { ...roomOpts, capacity: old.opts.capacity }, now);
+          rooms.set(room.code, room);
+          old.rematchCode = room.code;
+          for (const m of old.members) if (m !== s.member && m.conn) m.conn.send({ t: 'rematch', code: room.code, from: s.member.name });
+          log(`rematch ${old.code} → ${room.code}`);
+        }
         enter(s, room, now);
         return;
       }
