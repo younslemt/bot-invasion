@@ -1,48 +1,58 @@
-# ARCHITECTURE (jalon 2)
+# ARCHITECTURE (v0.4)
 
 ## Principe
-**Simulation autoritaire pure et déterministe** (TypeScript, aucun DOM, aucune horloge, aucun `Math.random()`), pas fixe 30 Hz. Les clients n'envoient que des commandes `PlayerInput` validées ; tout le reste (déplacement, tir, dégâts, hack, propriété, énergie, recharges, captures, événements, évolution, score) est décidé dans `World.step()`. Le même code tournera dans la salle serveur au jalon 3.
+**Simulation autoritaire pure et déterministe** (TypeScript, aucun DOM, aucune horloge, aucun `Math.random()`), pas fixe 30 Hz. Le même `World.step()` tourne : dans le navigateur (solo, défi du jour, replays, AI Lab) et dans le serveur Node (matchs en ligne). Les clients n'envoient que des intentions validées.
 
 ```
-src/shared   config.ts (tout l'équilibrage) · rng.ts · types.ts · math.ts (segments, angles)
-src/sim
-  world.ts       état + orchestration : IA → capacités → réapparitions → évolution → commandants
-                 → formations/liens → champs de flux → suiveurs → neutres → grille → recrutement
-                 → hacking → combat → bâtiments → événements → énergie → apparitions → nettoyage
-  map.ts         ville déterministe (rues, îlots, solides avec hauteur, zones, spawns)
-  collision.ts   grille statique 128 px : résolution cercle/rectangle, ligne de vue, raycast
-  nav.ts         grille de navigation auto (40 px, 8-connexe, plus grande composante connexe),
-                 A* + lissage, champs de flux Dijkstra
-  spatial.ts     grille dynamique 64 px (proximité unités, projectiles, IA)
-  formation.ts   formations par classe et par mode, liens réseau
-  combat.ts      armes, pool de projectiles, dégâts, EMP, morts, tirs autonomes, soins
-  hacking.ts     hack canalisé, difficulté, interruption, chaînes
-  buildings.ts   capture générique + récompenses
-  events.ts      gestionnaire d'événements (annonce/compte à rebours/actif/expiration)
-  snapshot.ts    état sérialisable (JSON) pour la synchronisation en ligne
-src/ai/commander-ai.ts   IA utilitaire (produit des PlayerInput)
-src/client
-  game.ts        session : pas fixe + interpolation, événements → FX/son/HUD
-  input.ts       twin-stick multi-touch + clavier/souris
-  render/        renderer.ts (caméra, ordre de profondeur, qualité adaptative), city.ts (sol en
-                 morceaux LRU, bâtiments pseudo-3D à parallaxe), sprites.ts (robots cuits), fx.ts
-  ui/            hud.ts (paysage), app.ts (écrans)       scenarios.ts (QA, ?debug=1 seulement)
+src/shared   config.ts (tout l'équilibrage) · rng.ts · types.ts · math.ts · roster.ts (IA de remplissage)
+             analytics.ts (liste blanche + calcul des métriques) · daily.ts (défi du jour)
+src/sim      world.ts (état + orchestration) · map · collision · nav · spatial · formation · combat
+             hacking · buildings · events · snapshot
+             replay.ts (journal d'entrées, re-simulation) · highlights.ts (détection des moments forts)
+src/ai       commander-ai.ts (IA utilitaire paramétrée par un AgentBrain)
+             agent.ts (AgentSpec, compilateur de prompt, coach, missions, niveaux, codes de partage)
+             evaluate.ts (benchmark headless contre bots de référence)
+src/net      protocol.ts (messages JSON versionnés) · codec.ts (snapshots filtrés par intérêt, miroir client)
+src/server   server.ts (HTTP + WebSocket, validation, débit, analytics) · room.ts (salle, boucle 30 Hz,
+             substitution IA, revanche, journal de replay) · main.ts
+src/client   game.ts (session locale ou en ligne : prédiction + réconciliation, enregistrement du replay)
+             net.ts · analytics.ts · clip.ts (re-simulation → clip 9:16 MediaRecorder → partage)
+             lab.ts + lab-text.ts (AI Lab) · render/ (Canvas 2D) · ui/ (écrans, HUD) · input.ts
 ```
+
+## En ligne (jalon 3)
+- Node + `ws`, un processus, plusieurs salles. Salle : lobby → playing → ended. Remplissage par IA (🤖), début automatique (partie rapide) ou par l'hôte (salle privée, 2–8 places).
+- 30 Hz de simulation, snapshots à 15 Hz **filtrés par zone d'intérêt** (unités proches de la vue), stats toutes les secondes, radar toutes les ~0,5 s ; permessage-deflate.
+- Client : monde miroir + interpolation ; prédiction du seul commandant local, réconciliée avec le numéro d'input acquitté.
+- Robustesse : jetons de reconnexion, substitution IA pendant la déconnexion, reprise.
+- Sécurité : validation stricte de chaque message, trames ≤ 1 Ko, seau de jetons par connexion, 8 connexions/IP, entrées bornées puis **quantifiées côté serveur**.
+
+## Viral Replay sans vidéo serveur
+1. Le serveur (et le client en solo) enregistre seulement les entrées humaines **quand elles changent** + les bascules de substitution IA (`ReplayRecorder`).
+2. En fin de match, le client demande `{t:'replay'}` → reçoit le journal (taille mesurée : < 60 Ko dans le test serveur ; 232 Ko JSON / 80 Ko gzip dans le pire cas synthétique de 3 humains changeant d'entrée toutes les 100 ms).
+3. Le client re-simule (exactitude vérifiée par hash final), score les moments (chaînes, vols, commandants abattus, évolutions, événements, remontadas, victoire, bonus Surcharge), choisit les meilleures fenêtres de 12 s sans chevauchement.
+4. Rendu hors écran 540×960 + surcouches (logo, slogans, légende, appel à l'action, barre de progression, carte de fin) enregistré en temps réel par `MediaRecorder` → MP4/WebM, partagé via `navigator.share({files})` ou téléchargé. Repli : image PNG.
+
+Coût serveur : quelques Ko de RAM par salle terminée, aucune vidéo, aucun stockage.
+
+## AI Lab
+`AgentSpec` (structure lisible) → `compileSpec` → `AgentBrain` (poids + contraintes + outils + perception + horizon + mémoire + cadence) consommé par `commander-ai`. Le cerveau par défaut de chaque personnalité reproduit exactement l'ancienne IA (test de hash). Évaluation incrémentale dans le navigateur (tranches de 30 ms). Aucune donnée envoyée au serveur sauf les événements analytics anonymes.
+
+## Analytics
+`POST /a` (sendBeacon) : événements en liste blanche, identifiant d'installation anonyme local, ≤ 16 Ko. `GET /metrics` (protégé par `METRICS_KEY` si défini) : agrégats en mémoire ; `ANALYTICS_FILE` pour persister en JSONL.
+
+## Montée en charge et coûts
+- Mesure existante (jalon 3) : la boucle d'une salle de 5 joueurs coûte de l'ordre de la milliseconde par tick sur un cœur ; une petite VM peut héberger plusieurs dizaines de salles (à confirmer par test de charge avant bêta).
+- Horizontal : salles indépendantes → plusieurs processus/instances derrière un routage par code de salle (le code peut porter l'instance). Pas d'état partagé nécessaire avant les comptes.
+- Ce qui coûte réellement : bande passante des snapshots (~quelques Ko/s par joueur après compression) ; aucune vidéo, aucun calcul d'IA générative.
+- Plateformes : Web aujourd'hui ; Android/iOS via Capacitor (même bundle) au jalon 4 ; le serveur est inchangé.
 
 ## Décisions techniques
 | Sujet | Choix | Raison |
 |---|---|---|
-| Moteur | Canvas 2D maison (pas Phaser) | Pas d'accès réseau pour installer Phaser dans cet environnement ; le rendu est isolé dans `client/render`, donc remplaçable par Phaser/Pixi (WebGL) sans toucher aux règles. Mesuré : ~56 FPS moyens en Chromium **sans GPU** à 844×390 @2x. |
-| Profondeur | Sol cuit en morceaux de 512 px (cache LRU 18), bâtiments dessinés par image : toit décalé selon la distance au centre de l'écran × hauteur (parallaxe « vue de dessus urbaine »), murs visibles seulement | Effet 3D convaincant pour ~15 bâtiments visibles ; toits en cache. |
-| Sprites | Procéduraux, cuits une fois par (classe/palier, couleur, frame de chenille) : ombre + châssis (rotation = déplacement) + tourelle (rotation = visée) | Une `drawImage` par pièce ; remplaçable par un atlas. |
-| Collisions | AABB statiques en grille, cercles pour les unités, projectiles balayés (segment/cercle, segment/AABB) | Pas d'effet tunnel à 1000 px/s. |
-| Navigation | Grille auto-générée + élagage à la composante principale (tout point important est atteignable, testé), A* lissé pour l'IA, champs de flux pour les suiveurs, regroupement anti-blocage | Aucun waypoint à maintenir à la main. |
-| Performance | Grilles spatiales, pools (projectiles, particules), culling, IA à 3 Hz, champ de flux d'un joueur par 2 ticks, qualité adaptative (DPR et effets réduits sous 40 FPS, relevés au-dessus de 57) | Voir mesures dans PROGRESS.md. |
-| Tests | node:test + tsx (Vitest indisponible hors ligne), Playwright pour le navigateur | |
-
-## Préparation au multijoueur (jalon 3)
-- `PlayerInput {mx,my,ax,ay,fire,hack,shield,dash}` validé (`setInput`) : NaN/Infini/chaînes rejetés, amplitudes bornées ; cadence de tir, énergie, portée, ligne de vue, recharges appliquées côté simulation (testé).
-- `snapshot(w)` : état compact JSON (unités quantifiées, joueurs, projectiles, bâtiments, événement) — testé aller-retour, < 20 Ko pour 3 joueurs.
-- `hash()` pour détecter les désynchronisations ; déterminisme testé.
-- `setAIControl(id)` : substitution IA d'un joueur déconnecté (testé).
-- Plan : salle Colyseus (ou `ws`) possédant un `World`, 30 Hz, deltas de snapshots à 15–20 Hz, interpolation client ~100 ms, prédiction locale du seul commandant, limitation à ~40 inputs/s/client, reconnexion avec fenêtre de grâce → IA.
+| Moteur | Canvas 2D maison | Rendu isolé, remplaçable par WebGL ; pas d'installation possible hors ligne |
+| Réseau | `ws` + JSON + deflate | Simple, débogable ; binaire possible plus tard |
+| Replays | Journal d'entrées déterministe | Coût ≈ 0, exactitude prouvée par hash |
+| Clips | MediaRecorder côté client | Zéro calcul serveur |
+| IA pédagogique | Utilitaire paramétrée, pas de ML | Transparente, explicable, équitable, gratuite |
+| Tests | node:test + tsx ; Playwright | Vitest indisponible hors ligne |

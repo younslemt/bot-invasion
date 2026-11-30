@@ -1,4 +1,15 @@
-# GAME DESIGN — BOT INVASION (v0.2, jalon 2)
+# GAME DESIGN — BOT INVASION (v0.4)
+
+**Connect. Infect. Conquer.** · **One Bot. One Army. One Winner.**
+
+## Nouveautés v0.4 (stratégie virale + AI Lab)
+- **Matchs de 3 minutes** : assaut final à 45 s, puis **Surcharge** les 15 dernières secondes (hack 1,7× plus rapide, chaînes +2) → les dernières secondes peuvent tout renverser ; la compétence prime sur la taille (le hack reste plus lent pour les grosses armées).
+- **Boucles virales** : défi par lien (sans installation), **Revanche** en un bouton, salles créateur 2–8 places, **Meilleurs moments** (clips verticaux 9:16 de ~13 s générés sur l'appareil, prêts pour TikTok/Reels/Shorts), **Défi du jour** (même carte, mêmes IA, même objectif pour tous ; 7 objectifs en rotation ; score partageable).
+- **AI Lab / AI Academy** : concevoir, évaluer et améliorer un agent IA (voir [docs/AI_ACADEMY.md](docs/AI_ACADEMY.md)). Les agents personnalisés n'entrent jamais dans les matchs entre humains.
+- **Bots identifiés** : 🤖 dans le lobby, en jeu et sur le podium.
+- **Monétisation (principes, non implémentée)** : free-to-play ; seuls des éléments **cosmétiques** pourront être vendus (skins, effets, pass de saison cosmétique, pubs récompensées cosmétiques). **Aucun avantage de jeu achetable**, jamais. Rien n'est développé avant validation du fun et de la rétention.
+
+Stratégie détaillée : [docs/VIRAL_STRATEGY.md](docs/VIRAL_STRATEGY.md). Le reste de ce document (v0.2) reste valable sauf la durée de match.
 
 ## Fantasme
 Petit robot → explorer la ville → recruter → voler les robots ennemis → affronter les commandants rivaux → devenir un seigneur de guerre mécanique → dominer la ville.
@@ -77,7 +88,7 @@ Zone de capture de 120 px, 4 s pour un commandant seul (jusqu'à +50 % avec son 
 Calendrier et lieux seedés ; aucun événement dans les 20 dernières secondes ; aucun n'élimine un joueur.
 
 ## Match
-5 min, 5 commandants (2 à 8 supportés). Phases émergentes : exploration (recrutement), expansion (bâtiments, paliers), conflit (zones, événements), domination (hauts paliers vs embuscades), assaut final. Victoire : plus grande armée active ; départage : armée max › vols › recrues. Écran de fin : armée finale, recrutés, volés, détruits, bâtiments, événements, palier max, commandants abattus, classement.
+3 min (v0.4 ; 5 min auparavant), 5 commandants (2 à 8 supportés). Phases émergentes : exploration (recrutement), expansion (bâtiments, paliers), conflit (zones, événements), domination (hauts paliers vs embuscades), assaut final. Victoire : plus grande armée active ; départage : armée max › vols › recrues. Écran de fin : armée finale, recrutés, volés, détruits, bâtiments, événements, palier max, commandants abattus, classement.
 
 ## IA
 Utilitaire, 5 personnalités (Agressif, Opportuniste, Expansionniste, Défenseur, Hacker). Critères : taille/composition d'armée, PV, énergie, menaces (puissance relative), ligne de vue, temps restant, objectifs. Déplacement A* sur la grille de navigation, visée avec avance et erreur, délai de réaction 0,25 s, bouclier sur hack subi, dash de fuite. **Mêmes entrées qu'un humain.**
