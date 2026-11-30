@@ -189,8 +189,8 @@ function endCard(ctx: CanvasRenderingContext2D, rank: number, link: string, k: n
   roundRect(ctx, W / 2 - 200, H / 2 + 100, 400, 58, 14);
   ctx.fill();
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = '800 20px system-ui, sans-serif';
-  ctx.fillText(t('clipCta'), W / 2, H / 2 + 136);
+  ctx.font = '800 16px system-ui, sans-serif';
+  ctx.fillText(t('clipCta'), W / 2, H / 2 + 135, 380);
   ctx.fillStyle = 'rgba(255,255,255,0.7)';
   ctx.font = '600 15px system-ui, sans-serif';
   ctx.fillText(link, W / 2, H / 2 + 190);
