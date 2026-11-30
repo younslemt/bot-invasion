@@ -1,0 +1,57 @@
+{
+  "date": "2026-11-30T16:38:55.858Z",
+  "duration": 60,
+  "machine": {
+    "cpus": 2,
+    "model": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "node": "v22.23.5"
+  },
+  "results": [
+    {
+      "players": 8,
+      "rooms": 2,
+      "startedOk": 8,
+      "ended": 8,
+      "unexpectedCloses": 0,
+      "cpuAvg": 14.27769080553512,
+      "cpuMax": 26,
+      "rssMax": 124.31640625,
+      "loopAvgMs": 0.283,
+      "loopMaxMs": 52.25,
+      "lagMaxMs": 48,
+      "serverErrors": 0,
+      "ticksPerSec": 29.9996768218787,
+      "snapGapP50": 66.60310600000003,
+      "snapGapP95": 71.13737799999944,
+      "snapGapP99": 72.71864600000117,
+      "rttP50": 1.3982120000000577,
+      "rttP95": 5.612930000001143,
+      "rttMax": 8.069415999998455,
+      "roomsAfterClose": 0,
+      "loadGenCpuSec": 4.146526
+    },
+    {
+      "players": 40,
+      "rooms": 8,
+      "startedOk": 40,
+      "ended": 40,
+      "unexpectedCloses": 0,
+      "cpuAvg": 43.153937743979206,
+      "cpuMax": 69,
+      "rssMax": 140.46875,
+      "loopAvgMs": 1.207,
+      "loopMaxMs": 125.83,
+      "lagMaxMs": 121,
+      "serverErrors": 0,
+      "ticksPerSec": 30.036875699111572,
+      "snapGapP50": 66.68434700000216,
+      "snapGapP95": 74.64840499999991,
+      "snapGapP99": 79.39858300000196,
+      "rttP50": 12.459514999995008,
+      "rttP95": 21.657064999992144,
+      "rttMax": 26.259565000000293,
+      "roomsAfterClose": 0,
+      "loadGenCpuSec": 10.89015
+    }
+  ]
+}

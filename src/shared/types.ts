@@ -38,6 +38,8 @@ export interface Unit {
   connectBy: number;
   connectProgress: number;
   immuneUntil: number;
+  /** EMP immunity (prevents chained EMP stuns). */
+  empImmuneUntil: number;
   /** Neutral dazed / EMP-disabled until this tick. */
   stunUntil: number;
   fireReadyAt: number;
@@ -90,6 +92,8 @@ export interface PlayerStats {
   bestChain: number;
   defenses: number;
   damageDealt: number;
+  /** Crates, capsules and EMP pickups collected. */
+  pickups: number;
 }
 
 export type PersonalityKind = 'aggressive' | 'opportunist' | 'expansionist' | 'defender' | 'hacker';
@@ -143,6 +147,14 @@ export interface Player {
   humanSeat: boolean;
   /** Current auto-aim target (sticky while valid), −1 none. */
   autoTargetId: number;
+  /** Temporary effects: tick until which each BUFFS entry is active. */
+  buffs: number[];
+  /** Portal channel: portal id being activated (−1 none), start tick, next allowed use. */
+  portalId: number;
+  portalStart: number;
+  portalReadyAt: number;
+  /** Tick of the last teleport (AIs repath after it). */
+  teleportTick: number;
   /** Smoothed formation heading. */
   formAngle: number;
   formMode: FormationMode;
@@ -208,6 +220,31 @@ export interface ArenaEvent {
 
 export type MatchPhase = 'countdown' | 'playing' | 'ended';
 
+export type PickupKind = 'crate' | 'capsule' | 'emp';
+/** Temporary commander effects (no stacking: collecting again refreshes the timer). */
+export const BUFFS = ['rapid', 'hackBoost', 'overshield', 'speed', 'overdrive'] as const;
+export type BuffId = (typeof BUFFS)[number];
+
+export interface Pickup {
+  id: number;
+  kind: PickupKind;
+  /** 0 common · 1 rare · 2 epic · 3 legendary (crates only). */
+  rarity: number;
+  x: number;
+  y: number;
+  expireTick: number;
+}
+
+export interface Portal {
+  id: number;
+  x: number;
+  y: number;
+  /** Linked exit portal id. */
+  exit: number;
+  /** Pair index (colour). */
+  pair: number;
+}
+
 /** One-tick notifications for presentation (audio, FX, HUD). Never used for game logic. */
 export type GameEvent =
   | { t: 'recruit'; unit: number; player: number }
@@ -234,6 +271,10 @@ export type GameEvent =
   | { t: 'eventWon'; event: number; type: ArenaEventType; player: number }
   | { t: 'eventExpired'; event: number; type: ArenaEventType }
   | { t: 'weaponPickup'; player: number; weapon: WeaponId }
+  | { t: 'pickupSpawn'; id: number; kind: PickupKind; rarity: number; x: number; y: number }
+  | { t: 'pickup'; player: number; kind: PickupKind; rarity: number; reward: string; x: number; y: number }
+  | { t: 'teleport'; player: number; x: number; y: number; tx: number; ty: number; units: number }
+  | { t: 'emp'; player: number; x: number; y: number; r: number; n: number }
   | { t: 'phase'; phase: MatchPhase }
   | { t: 'finalAssault' }
   | { t: 'overload' }

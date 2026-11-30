@@ -154,6 +154,7 @@ export class Room {
       snapshotEvery: this.opts.snapshotEvery,
       code: this.code,
       difficulty: this.opts.difficulty,
+      portals: this.world.portals.map((q) => [q.x, q.y, q.exit, q.pair]),
     };
     this.recorder = new ReplayRecorder({ seed, players: this.setup.players, durationSec: this.opts.durationSec, countdownSec: this.opts.countdownSec, difficulty: this.opts.difficulty }, players.length);
     this.members.forEach((m, i) => {

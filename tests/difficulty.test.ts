@@ -18,7 +18,7 @@ const soloPlayers = (human = true, skill?: 'novice' | 'average' | 'skilled') => 
 
 test('difficulty profiles: ordered from RECRUIT to OMEGA, decision-making only (no HP/damage knobs)', () => {
   const keys = Object.keys(DIFFICULTY_PROFILES.recruit).sort();
-  assert.deepEqual(keys, ['aimErrorRad', 'fightMult', 'fightRatioAdd', 'graceSec', 'hackMult', 'humanFocus', 'leadFactor', 'leaderPressure', 'mistakeChance', 'perceptionMult', 'reactionSec', 'shieldReaction', 'starterNeutrals', 'thinkMult']);
+  assert.deepEqual(keys, ['aimErrorRad', 'fightMult', 'fightRatioAdd', 'graceSec', 'hackMult', 'humanFocus', 'leadFactor', 'leaderPressure', 'mistakeChance', 'perceptionMult', 'pickupMult', 'reactionSec', 'shieldReaction', 'starterNeutrals', 'thinkMult']);
   for (let i = 1; i < DIFFICULTIES.length; i++) {
     const a = DIFFICULTY_PROFILES[DIFFICULTIES[i - 1]!];
     const b = DIFFICULTY_PROFILES[DIFFICULTIES[i]!];
@@ -52,7 +52,8 @@ test('RECRUIT: an idle human is not attacked during the first 30 s; attacking an
     w.step();
     for (const e of w.events) if ((e.t === 'destroyed' && e.owner === 0) || (e.t === 'hackSuccess' && e.from === 0)) lost++;
   }
-  assert.equal(w.core(me).hp, hp0, 'no damage to the human commander');
+  assert.ok(w.core(me).hp >= hp0, 'no damage to the human commander (HP may rise with evolution)');
+  assert.equal(me.lastDamageTick, -1000, 'never hit');
   assert.equal(lost, 0, 'no robot destroyed or stolen');
   const ai = w.players[1]!;
   assert.equal(w.graceProtects(ai, 0), true);
@@ -151,5 +152,6 @@ test('fairness: public rooms are COMMANDER; private rooms accept only valid diff
   assert.equal(parseClientMsg('{"t":"create","difficulty":"god"}'), null);
   assert.deepEqual(parseClientMsg('{"t":"create"}'), { t: 'create' });
   assert.ok(parseClientMsg('{"t":"i","s":1,"mx":0,"my":0,"ax":1,"ay":0,"b":17}'));
-  assert.equal(parseClientMsg('{"t":"i","s":1,"mx":0,"my":0,"ax":1,"ay":0,"b":32}'), null);
+  assert.equal(parseClientMsg('{"t":"i","s":1,"mx":0,"my":0,"ax":1,"ay":0,"b":63}') !== null, true);
+  assert.equal(parseClientMsg('{"t":"i","s":1,"mx":0,"my":0,"ax":1,"ay":0,"b":64}'), null);
 });

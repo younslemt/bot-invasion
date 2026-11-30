@@ -385,3 +385,59 @@ test('sync: shots and hacks decided by the server are seen by the other client (
   a.ws.close();
   b.ws.close();
 });
+
+test('v0.4.3 sync: portals in setup; an exclusive crate is awarded once by the server; a teleport is seen by both clients', async () => {
+  const s = await server({ durationSec: 40 });
+  const a = await client(s.port, 'Alice');
+  const b = await client(s.port, 'Bob');
+  await a.wait('welcome');
+  await b.wait('welcome');
+  a.send({ t: 'create', cap: 2 });
+  const lobby = await a.wait('lobby');
+  b.send({ t: 'join', code: lobby.code });
+  await a.wait('lobby', 3000, (m) => m.slots.length === 2);
+  a.send({ t: 'start' });
+  const sa = await a.wait('start');
+  const sb = await b.wait('start');
+  assert.equal(sa.portals?.length, CONFIG.chaos.portals.pairs * 2, 'portals sent in the match setup');
+  assert.deepEqual(sa.portals, sb.portals);
+  await a.wait('s', 4000, (m) => m.ph === 1);
+  const room = [...s.rooms.values()].find((x) => x.code === lobby.code)!;
+  const w = room.world!;
+  // Both commanders on the same crate (server-side), tie broken deterministically.
+  const ca = w.core(w.players[sa.you]!);
+  const cb = w.core(w.players[sb.you]!);
+  ca.x = 1790;
+  ca.y = 450;
+  cb.x = 1810;
+  cb.y = 450;
+  w.pickups.push({ id: 900, kind: 'crate', rarity: 2, x: 1800, y: 450, expireTick: w.tick + 900 });
+  // Only this crate (AIs may legitimately pick up other crates during the match).
+  const ours = (e: WireSnapshot['e'][number]): boolean => e.t === 'pickup' && Math.round(e.x) === 1800 && Math.round(e.y) === 450;
+  const gotA = await a.wait('s', 3000, (m) => m.e.some(ours));
+  await b.wait('s', 3000, (m) => m.e.some(ours));
+  await sleep(300);
+  const pickA = snaps(a).flatMap((m) => m.e).filter(ours);
+  const pickB = snaps(b).flatMap((m) => m.e).filter(ours);
+  assert.equal(pickA.length, 1, 'awarded exactly once');
+  assert.deepEqual(pickA, pickB, 'both clients see the same winner and reward');
+  assert.ok(!(snaps(a).at(-1)!.pk ?? []).some((q) => q[0] === 900), 'crate gone for everyone');
+  assert.ok(gotA);
+  // Bob steps into a portal: the server teleports his army; both clients get the event.
+  const q = w.portals[0]!;
+  const bob = w.players[sb.you]!;
+  const army = bob.followerCount;
+  const hold = setInterval(() => {
+    if (bob.teleportTick < 0 || w.tick - bob.teleportTick > 200) {
+      cb.x = q.x;
+      cb.y = q.y;
+    }
+  }, 10);
+  await b.wait('s', 4000, (m) => m.e.some((e) => e.t === 'teleport'));
+  await a.wait('s', 4000, (m) => m.e.some((e) => e.t === 'teleport'));
+  clearInterval(hold);
+  assert.ok(bob.followerCount >= army, `army preserved (${army} → ${bob.followerCount}; robots can only be recruited meanwhile)`);
+  assert.deepEqual(w.checkInvariants(), []);
+  a.ws.close();
+  b.ws.close();
+});

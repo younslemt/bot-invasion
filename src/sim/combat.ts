@@ -10,6 +10,7 @@ import { NEUTRAL, type Player, type Unit } from '../shared/types.ts';
 import type { World } from './world.ts';
 import { interruptHack, cancelHack } from './hacking.ts';
 import { onCommanderKilled } from './events.ts';
+import { buffActive } from './chaos.ts';
 
 export function stepCombat(w: World): void {
   commanderFire(w);
@@ -127,8 +128,10 @@ function commanderFire(w: World): void {
       const ready = p.weaponReady[wid] ?? 0;
       if (w.tick < ready) continue;
       const angle = p.input.assist && !p.isAI ? assistedAngle(w, p, c, p.aimAngle, CONFIG.weapons[wid].range) : p.aimAngle;
-      fireWeapon(w, p.id, c, wid, angle, mult);
-      p.weaponReady[wid] = w.tick + Math.max(1, secToTicks(CONFIG.weapons[wid].cooldownSec));
+      const E = CONFIG.chaos.effects;
+      fireWeapon(w, p.id, c, wid, angle, mult * (buffActive(w, p, 'overdrive') ? E.overdriveDmgMult : 1));
+      const cd = CONFIG.weapons[wid].cooldownSec * (buffActive(w, p, 'rapid') ? E.rapidCooldownMult : 1);
+      p.weaponReady[wid] = w.tick + Math.max(1, secToTicks(cd));
       p.lastFireTick = w.tick;
     }
   }
@@ -317,6 +320,7 @@ export function killCommander(w: World, p: Player, by: number): void {
 function explode(w: World, x: number, y: number, radius: number, dmg: number, emp: number, owner: number, skip: Unit | null): void {
   w.grid.query(x, y, radius, (u) => {
     if (u === skip || !u.active || u.owner === NEUTRAL || u.owner === owner) return;
+    if (owner >= 0 && w.graceProtects(w.players[owner]!, u.owner)) return;
     if (!w.statics.lineOfSight(x, y, u.x, u.y)) return;
     if (emp > 0) {
       const op = w.players[u.owner]!;
@@ -345,6 +349,8 @@ function stepProjectiles(w: World): void {
     w.grid.query(mx, my, half, (u) => {
       if (!u.active || u.owner === NEUTRAL || u.role === 'dead') return;
       if (!CONFIG.friendlyFire && u.owner === pr.owner) return;
+      // Early protection (easier levels): stray AI shots pass through a protected human's army.
+      if (pr.owner >= 0 && w.graceProtects(w.players[pr.owner]!, u.owner)) return;
       const t = segmentCircle(pr.x, pr.y, nx, ny, u.x, u.y, u.radius + 2);
       if (t >= 0 && t < tHit) {
         tHit = t;

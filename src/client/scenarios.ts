@@ -5,6 +5,7 @@
  */
 import { CONFIG, secToTicks } from '../shared/config.ts';
 import type { World } from '../sim/world.ts';
+import type { PickupKind } from '../shared/types.ts';
 
 export function applyScenario(w: World, name: string | null): void {
   if (!name) return;
@@ -72,6 +73,30 @@ export function applyScenario(w: World, name: string | null): void {
         for (let i = 0; i < 110; i++) w.addFollower(pl, w.createUnit(i % 3 === 0 ? 'soldier' : i % 7 === 0 ? 'medic' : 'worker', 1720 + (i % 11) * 16, y0 + Math.floor(i / 11) * 12));
       }
       w.handleEvolution();
+      break;
+    }
+    case 'portal': {
+      // Commander + 24 robots right next to a portal.
+      const q = w.portals[0];
+      if (!q) break;
+      put(q.x - 24, q.y); // inside the portal ring: activation starts as soon as the match does
+      for (let i = 0; i < 24; i++) w.addFollower(p, w.createUnit(i % 4 === 0 ? 'soldier' : 'worker', q.x - 120 + (i % 6) * 14, q.y - 40 + Math.floor(i / 6) * 14));
+      w.handleEvolution();
+      break;
+    }
+    case 'crates': {
+      // One pickup of each kind/rarity around the commander.
+      put(1800, 450);
+      const items: [PickupKind, number, number, number][] = [
+        ['crate', 0, 1700, 330],
+        ['crate', 1, 1780, 330],
+        ['crate', 2, 1860, 330],
+        ['crate', 3, 1940, 330],
+        ['capsule', 1, 1700, 560],
+        ['emp', 2, 1900, 560],
+      ];
+      for (const [kind, rarity, x, y] of items) w.pickups.push({ id: ++w.pickupSeq, kind, rarity, x, y, expireTick: w.tick + secToTicks(120) });
+      w.nextCrateTick = w.nextCapsuleTick = w.tick + secToTicks(300);
       break;
     }
   }

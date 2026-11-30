@@ -1,4 +1,5 @@
 /** Landscape-first in-match HUD (DOM overlay). Touches the DOM only on change. */
+import { BUFFS } from '../../shared/types.ts';
 import { CONFIG } from '../../shared/config.ts';
 import type { ArenaEventType } from '../../shared/types.ts';
 import type { World } from '../../sim/world.ts';
@@ -24,6 +25,7 @@ export class Hud {
   readonly root: HTMLDivElement;
   readonly pauseBtn: HTMLButtonElement;
   readonly fireBtn: HTMLButtonElement;
+  private readonly buffsEl: HTMLDivElement;
   readonly hackBtn: HTMLButtonElement;
   readonly shieldBtn: HTMLButtonElement;
   readonly dashBtn: HTMLButtonElement;
@@ -70,7 +72,8 @@ export class Hud {
     this.enFill = en.firstElementChild as HTMLDivElement;
     this.enVal = en.lastElementChild as HTMLSpanElement;
     this.weaponEl = el('div', 'weapon', 'PULSE');
-    card.append(this.tierEl, hp, en, this.weaponEl);
+    this.buffsEl = el('div', 'buffs');
+    card.append(this.tierEl, hp, en, this.weaponEl, this.buffsEl);
     status.append(this.pauseBtn, card);
 
     const top = el('div', 'topc');
@@ -177,6 +180,11 @@ export class Hud {
   update(w: World, localId: number, r: Renderer, now: number): void {
     const p = w.players[localId]!;
     const c = w.core(p);
+    // Temporary boosts with remaining seconds.
+    const active = BUFFS.map((b, i) => [b, Math.ceil(((p.buffs[i] ?? 0) - w.tick) / CONFIG.tickRate)] as const).filter(([, s]) => s > 0);
+    this.set('buffs', active.map(([b, s]) => `${b}${s}`).join(','), () => {
+      this.buffsEl.innerHTML = active.map(([b, s]) => `<span class="buff b-${b}">${t(`bf_${b}` as StringKey)} ${s}s</span>`).join('');
+    });
     const tier = CONFIG.tiers[p.tier]!;
     const next = CONFIG.tiers[p.tier + 1];
     this.set('tier', `${p.tier}|${p.followerCount}`, () => {

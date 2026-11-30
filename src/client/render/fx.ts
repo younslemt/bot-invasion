@@ -112,6 +112,12 @@ export class Fx {
 
   text(x: number, y: number, text: string, color: string, size = 16, life = 0.9): void {
     const t = this.texts.find((q) => !q.active) ?? this.texts[0]!;
+    // Stack above recent labels nearby so quick successive rewards stay readable.
+    for (let k = 0; k < 4; k++) {
+      const clash = this.texts.some((q) => q.active && q !== t && Math.abs(q.x - x) < 140 && Math.abs(q.y - y) < size + 4 && q.life > q.max * 0.4);
+      if (!clash) break;
+      y -= size + 6;
+    }
     Object.assign(t, { active: true, x, y, text, color, life, max: life, size });
   }
 

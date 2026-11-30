@@ -23,8 +23,12 @@ import {
   type Projectile,
   type RankEntry,
   type Unit,
+  BUFFS,
+  type Pickup,
+  type Portal,
 } from '../shared/types.ts';
 import { autoTarget } from './combat.ts';
+import { buffActive, choosePortals, stepChaos } from './chaos.ts';
 import { computeAIInput, createAIMemory, type AgentBrain, type AIMemory } from '../ai/commander-ai.ts';
 import { DIFFICULTY_PROFILES, PUBLIC_DIFFICULTY, SKILL_PROFILES, type AIProfile, type Difficulty, type SkillLevel } from '../ai/difficulty.ts';
 import { StaticWorld } from './collision.ts';
@@ -57,6 +61,8 @@ export interface WorldOptions {
   disableSpawning?: boolean;
   disableEvents?: boolean;
   disableBuildings?: boolean;
+  disablePortals?: boolean;
+  disablePickups?: boolean;
   /** AI difficulty (solo / private rooms). Default COMMANDER (public matches). */
   difficulty?: Difficulty;
 }
@@ -109,6 +115,16 @@ export class World {
   readonly flow: Float32Array[] = [];
 
   arenaEvent: ArenaEvent | null = null;
+  /** v0.4.3 interactive map elements. */
+  portals: Portal[] = [];
+  pickups: Pickup[] = [];
+  pickupSeq = 0;
+  nextCrateTick = 0;
+  nextCapsuleTick = 0;
+  finalObjectiveTick = Number.POSITIVE_INFINITY;
+  finalObjectiveDone = false;
+  readonly portalsEnabled: boolean;
+  readonly pickupsEnabled: boolean;
   nextEventTick: number;
   lastEventType: string | null = null;
   eventSeq = 0;
@@ -141,6 +157,8 @@ export class World {
     this.spawningEnabled = !opts.disableSpawning;
     this.eventsEnabled = !opts.disableEvents;
     this.buildingsEnabled = !opts.disableBuildings;
+    this.portalsEnabled = !opts.disablePortals;
+    this.pickupsEnabled = !opts.disablePickups && this.spawningEnabled;
     if (this.countdownTicks === 0) this.phase = 'playing';
 
     this.projectiles = Array.from({ length: CONFIG.projectilePool }, () => ({
@@ -159,6 +177,11 @@ export class World {
       emp: 0,
     }));
     this.buildings = this.buildingsEnabled ? createBuildings(this) : [];
+    if (this.portalsEnabled) this.portals = choosePortals(this);
+    const K = CONFIG.chaos;
+    this.nextCrateTick = this.countdownTicks + secToTicks(this.rng.range(K.crates.firstSec[0], K.crates.firstSec[1]));
+    this.nextCapsuleTick = this.countdownTicks + secToTicks(this.rng.range(K.capsules.firstSec[0], K.capsules.firstSec[1]));
+    this.finalObjectiveTick = this.endTick - secToTicks(K.finalObjectiveLeftSec + CONFIG.events.announceSec);
 
     opts.players.forEach((setup, i) => this.addPlayer(setup, i));
     const initial = opts.initialNeutrals ?? CONFIG.neutrals.initial;
@@ -220,6 +243,11 @@ export class World {
       lastDamageTick: -1000,
       lastDamagedBy: -1,
       autoTargetId: -1,
+      buffs: BUFFS.map(() => 0),
+      portalId: -1,
+      portalStart: 0,
+      portalReadyAt: 0,
+      teleportTick: -1000,
       formAngle: toCenter,
       formMode: 'explore',
       bounty: false,
@@ -237,6 +265,7 @@ export class World {
         bestChain: 0,
         defenses: 0,
         damageDealt: 0,
+        pickups: 0,
       },
     };
     this.players.push(p);
@@ -271,6 +300,7 @@ export class World {
       connectBy: -1,
       connectProgress: 0,
       immuneUntil: 0,
+      empImmuneUntil: 0,
       stunUntil: 0,
       fireReadyAt: 0,
       targetId: -1,
@@ -377,7 +407,8 @@ export class World {
     const c = this.core(p);
     if (this.isStunned(c)) return 0;
     const hacking = p.hackTarget >= 0 ? CONFIG.commander.hackingSpeedMult : 1;
-    return CONFIG.commander.baseSpeed * this.tierSpec(p).speedMult * hacking;
+    const boost = buffActive(this, p, 'speed') ? CONFIG.chaos.effects.speedMult : 1;
+    return CONFIG.commander.baseSpeed * this.tierSpec(p).speedMult * hacking * boost;
   }
 
   connectTimeSec(p: Player): number {
@@ -555,6 +586,7 @@ export class World {
     stepCombat(this);
     if (this.buildingsEnabled) stepBuildings(this);
     if (this.eventsEnabled) stepEvents(this);
+    stepChaos(this);
     this.handleEnergy();
     if (this.spawningEnabled) this.handleSpawning();
     this.cleanupDead();
@@ -607,7 +639,8 @@ export class World {
         else if (!this.spend(p, sh.cost)) this.events.push({ t: 'denied', player: p.id, what: 'shield', reason: 'energy' });
         else {
           const bonus = Math.min(sh.guardianBonusMaxSec, p.classCounts.guardian * sh.guardianBonusSec);
-          p.shieldUntil = this.tick + secToTicks(sh.durationSec + bonus);
+          const over = buffActive(this, p, 'overshield') ? CONFIG.chaos.effects.overshieldDurationMult : 1;
+          p.shieldUntil = this.tick + secToTicks((sh.durationSec + bonus) * over);
           p.shieldReadyAt = this.tick + secToTicks(sh.cooldownSec);
           this.events.push({ t: 'shield', player: p.id });
         }

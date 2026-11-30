@@ -26,6 +26,9 @@ export interface RenderOptions {
 const NEUTRAL_BODY = '#7D879C';
 /** Robots are drawn larger than their collision radius for phone readability. */
 const VIS = 1.3;
+export const PORTAL_COLORS = ['#B47CFF', '#3DF5C9'];
+/** Common · rare · epic · legendary. */
+export const RARITY_COLORS = ['#C9D3E3', '#35A8FF', '#C04BFF', '#FFC93C'];
 const NEUTRAL_TRIM = '#B9C6DA';
 const NEUTRAL_EYE = '#7FDBFF';
 const EVENT_COLORS: Record<string, string> = {
@@ -300,6 +303,108 @@ export class Renderer {
         const s = 22 + Math.sin(t * 5) * 2;
         ctx.drawImage(cs.canvas, ev.x - s * cs.ext, ev.y - s * cs.ext, s * cs.ext * 2, s * cs.ext * 2);
       }
+    }
+
+    // ---- v0.4.3: teleport portals (animated, colour per linked pair)
+    for (const q of world.portals) {
+      if (!inView(q.x, q.y, 120)) continue;
+      const col = PORTAL_COLORS[q.pair % PORTAL_COLORS.length]!;
+      const PR = CONFIG.chaos.portals.radius;
+      ctx.save();
+      ctx.translate(q.x, q.y);
+      ctx.fillStyle = rgba(col, 0.16);
+      ctx.beginPath();
+      ctx.arc(0, 0, PR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = 3;
+      for (let k = 0; k < 3; k++) {
+        ctx.strokeStyle = rgba(col, 0.85 - k * 0.22);
+        const a0 = t * (2.2 + k * 0.7) * (k % 2 ? -1 : 1);
+        ctx.beginPath();
+        ctx.arc(0, 0, PR - 6 - k * 9, a0, a0 + Math.PI * 1.3);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '900 12px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(q.pair === 0 ? '◆' : '●', 0, 4);
+      ctx.restore();
+    }
+    // Temporary boosts: a coloured halo around boosted commanders.
+    for (const pl of world.players) {
+      if (!pl.alive) continue;
+      const on = pl.buffs.findIndex((b) => b > world.tick);
+      if (on < 0) continue;
+      const c = world.core(pl);
+      const col = ['#FFB23E', '#FF4FD8', '#35E8FF', '#35E8FF', '#FFB23E'][on]!;
+      ctx.strokeStyle = rgba(col, 0.55 + 0.25 * Math.sin(t * 8));
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([5, 6]);
+      ctx.lineDashOffset = -t * 30;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, c.radius * VIS + 10, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    // Portal activation progress on commanders.
+    for (const pl of world.players) {
+      if (pl.portalId < 0 || !pl.alive) continue;
+      const c = world.core(pl);
+      const prog = Math.min(1, (world.tick - pl.portalStart) / (CONFIG.chaos.portals.channelSec * CONFIG.tickRate));
+      ctx.strokeStyle = PORTAL_COLORS[(world.portals[pl.portalId]?.pair ?? 0) % PORTAL_COLORS.length]!;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, c.radius * VIS + 16, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * prog);
+      ctx.stroke();
+    }
+
+    // ---- v0.4.3: crates (rarity colour), evolution capsules, EMP pickups
+    for (const q of world.pickups) {
+      if (!inView(q.x, q.y, 60)) continue;
+      const col = q.kind === 'crate' ? RARITY_COLORS[q.rarity]! : q.kind === 'capsule' ? '#8CFF5A' : '#7FDBFF';
+      const bob = Math.sin(t * 3 + q.id) * 3;
+      const blink = q.expireTick - world.tick < 5 * CONFIG.tickRate && Math.sin(t * 16) < 0;
+      if (blink) continue;
+      if (!reduced) {
+        const gs = glowSprite(rgba(col, 0.6));
+        const gr = 34 + (q.kind === 'crate' ? q.rarity * 6 : 4);
+        ctx.globalAlpha = 0.55 + 0.2 * Math.sin(t * 4 + q.id);
+        ctx.drawImage(gs.canvas, q.x - gr, q.y - gr, gr * 2, gr * 2);
+        ctx.globalAlpha = 1;
+      }
+      ctx.save();
+      ctx.translate(q.x, q.y + bob);
+      if (q.kind === 'crate') {
+        ctx.rotate(0.15 * Math.sin(t * 2 + q.id));
+        ctx.fillStyle = '#1A2236';
+        ctx.fillRect(-13, -13, 26, 26);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(-13, -13, 26, 26);
+        ctx.fillStyle = col;
+        ctx.font = '900 16px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('?', 0, 6);
+      } else if (q.kind === 'capsule') {
+        ctx.rotate(t * 1.5);
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 8, 15, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(-8, -2, 16, 4);
+      } else {
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, 13, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = col;
+        ctx.font = '900 16px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('⚡', 0, 6);
+      }
+      ctx.restore();
     }
 
     // ---- network energy lines
@@ -803,6 +908,29 @@ export class Renderer {
           if (u) m.fillRect(u.x * sx - 0.75, u.y * sy - 0.75, 1.8, 1.8);
         }
       }
+    }
+    // Portals (linked pairs) and pickups on the minimap.
+    for (const q of world.portals) {
+      const e2 = world.portals[q.exit];
+      const col = PORTAL_COLORS[q.pair % PORTAL_COLORS.length]!;
+      if (e2 && q.id < q.exit) {
+        m.strokeStyle = rgba(col, 0.35);
+        m.setLineDash([2, 3]);
+        m.beginPath();
+        m.moveTo(q.x * sx, q.y * sy);
+        m.lineTo(e2.x * sx, e2.y * sy);
+        m.stroke();
+        m.setLineDash([]);
+      }
+      m.strokeStyle = col;
+      m.lineWidth = 1.5;
+      m.beginPath();
+      m.arc(q.x * sx, q.y * sy, 3.2, 0, Math.PI * 2);
+      m.stroke();
+    }
+    for (const q of world.pickups) {
+      m.fillStyle = q.kind === 'crate' ? RARITY_COLORS[q.rarity]! : q.kind === 'capsule' ? '#8CFF5A' : '#7FDBFF';
+      m.fillRect(q.x * sx - 1.5, q.y * sy - 1.5, 3, 3);
     }
     const ev = world.arenaEvent;
     if (ev && Math.sin(timeMs / 150) > -0.3) {

@@ -2,6 +2,19 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · versions [SemVer](https://semver.org/lang/fr/).
 
+## [0.4.3-beta] — 2026-11-30 — combat mobile et chaos (branche de test, non déployée)
+### Ajouté
+- Bouton FEU mobile : appui = tir sur l'ennemi le plus proche, maintien = tir continu avec ciblage assisté décidé par le serveur (cible visible, à portée, jamais à travers un bâtiment), glisser = visée manuelle ; multi-touch par identifiant de doigt, récupération après annulation / perte de focus. Réglages taille et opacité des commandes.
+- Portails de téléportation (2 paires par match) : commandant + armée entière, formation conservée, arrivée sur cases libres, activation 1 s interrompue par les dégâts, recharge 14 s.
+- Caisses mystère gagnées en jeu (50/30/15/5 %), capsules d'évolution (bonus temporaires sans cumul, durée affichée), bonus IEM (robots ennemis, immunité 8 s), Robot doré final garanti dans les 30–45 dernières secondes avec onde IEM périodique une fois capturé.
+- Directeur d'événements (1er objet 15–25 s, caisses toutes les 20–35 s, événements majeurs ~toutes les 50 s).
+- IA : ramassage selon la difficulté, portails pour fuir ou raccourcir, usage des bonus.
+- `tests/chaos.test.ts` (12 tests), test de synchronisation serveur, `npm run e2e:chaos`, `scripts/chaos-report.mts`, scénarios QA `?scenario=portal|crates`.
+### Modifié
+- Protocole : bit d'entrée `autoAim` (32), portails dans la configuration du match, objets/bonus/portail dans les instantanés — rétrocompatible.
+- Événements d'arène : premier à 30 s, écart 25–40 s après la fin du précédent.
+- RECRUE : pendant la protection de départ, les IA gardent leurs distances avec l'armée du joueur ; les tirs perdus d'une IA traversent l'armée protégée.
+
 ## [0.4.2-beta] — 2026-11-30 — équilibrage et prise en main (branche de test, non déployée)
 ### Ajouté
 - 4 difficultés solo / salles privées : RECRUE (défaut), COMMANDANT, TITAN, OMEGA — seules la décision et l'exécution des IA changent (réaction, visée, anticipation, agressivité, piratage, perception, erreurs, protection de départ, pression sur le leader). Multijoueur public : COMMANDANT imposé par le serveur.

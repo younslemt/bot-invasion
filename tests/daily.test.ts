@@ -22,7 +22,7 @@ test('daily challenge: score is deterministic and rewards the objective and plac
     return dailyScore(d.objective, w.players[0]!.stats, r.robots, r.rank);
   };
   assert.equal(run(), run());
-  const base = { recruited: 0, stolen: 0, destroyed: 0, lost: 0, kills: 0, deaths: 0, buildingsCaptured: 0, eventsWon: 0, highestTier: 0, peak: 0, bestChain: 0, defenses: 0, damageDealt: 0 };
+  const base = { recruited: 0, stolen: 0, destroyed: 0, lost: 0, kills: 0, deaths: 0, buildingsCaptured: 0, eventsWon: 0, highestTier: 0, peak: 0, bestChain: 0, defenses: 0, damageDealt: 0, pickups: 0 };
   assert.ok(dailyScore('stolen', { ...base, stolen: 10 }, 20, 3) > dailyScore('stolen', { ...base, stolen: 5 }, 20, 3));
   assert.ok(dailyScore('army', base, 40, 1) > dailyScore('army', base, 40, 4));
 });

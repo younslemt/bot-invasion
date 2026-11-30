@@ -216,9 +216,10 @@ export const CONFIG = {
   },
 
   events: {
-    firstAtSec: 20,
-    minGapSec: 24,
-    maxGapSec: 30,
+    /** Major contested events: first at ~30 s; next one 25–40 s after the previous ENDS (≈ 55–80 s between starts); crates fill the gaps. */
+    firstAtSec: 30,
+    minGapSec: 25,
+    maxGapSec: 40,
     /** Announcement countdown before activation. */
     announceSec: 5,
     noEventLastSec: 12,
@@ -234,6 +235,21 @@ export const CONFIG = {
     repathSec: 1.0,
     aimErrorRad: 0.08,
     reactionSec: 0.25,
+  },
+
+  /** v0.4.3 interactive map elements (see src/sim/chaos.ts). Initial balancing values. */
+  chaos: {
+    portals: { pairs: 2, radius: 46, channelSec: 1.0, cooldownSec: 14, minPairDist: 1500, exitOffset: 75, followerSpread: 170 },
+    pickupRadius: 30,
+    crates: { firstSec: [15, 25] as [number, number], gapSec: [20, 35] as [number, number], maxActive: 3, lifeSec: 35, rarity: [0.5, 0.3, 0.15, 0.05] as [number, number, number, number] },
+    capsules: { firstSec: [35, 45] as [number, number], gapSec: [35, 50] as [number, number], maxActive: 2, lifeSec: 30 },
+    emp: { fromSec: 45, chance: 0.22, radius: 230, stunSec: 2.5, immuneSec: 8 },
+    buffSec: { rapid: 12, hackBoost: 14, overshield: 25, speed: 10, overdrive: 12, overclock: 12 },
+    /** Effects of the temporary boosts (modest, no stacking). */
+    effects: { rapidCooldownMult: 0.7, hackTimeMult: 0.65, overshieldDurationMult: 1.6, speedMult: 1.2, overdriveDmgMult: 1.2 },
+    golden: { pulseEverySec: 10, pulseRadius: 150, pulseStunSec: 1.5 },
+    /** Guaranteed final objective (Golden Robot) announced at this many seconds left. */
+    finalObjectiveLeftSec: 42,
   },
 
   /** Optional soft aim assist (touch screens). Same rule for every human who turns it on. */

@@ -1,0 +1,2124 @@
+{
+  "date": "2026-11-30T16:36:31.126Z",
+  "seeds": [
+    2003,
+    8154,
+    14305,
+    20456,
+    26607,
+    32758
+  ],
+  "runs": [
+    {
+      "diff": "recruit",
+      "chaos": true,
+      "completed": true,
+      "violations": 0,
+      "spawns": 9,
+      "firstPickupSec": 21.366666666666667,
+      "gaps": [
+        28.4,
+        24.96666666666667,
+        29.633333333333326,
+        30.93333333333335,
+        23.5
+      ],
+      "rarity": [
+        1,
+        2,
+        1,
+        0
+      ],
+      "collected": 3,
+      "expired": 0,
+      "perPlayer": [
+        1,
+        0,
+        1,
+        0,
+        1
+      ],
+      "finalArmy": [
+        6,
+        160,
+        16,
+        47,
+        18
+      ],
+      "teleports": 1,
+      "emps": 2,
+      "empStunned": 7,
+      "majorEvents": 3,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 0,
+      "winner": 1,
+      "leaderTook": 0,
+      "trailingTook": 1,
+      "msMean": 0.6874179708561035
+    },
+    {
+      "diff": "recruit",
+      "chaos": false,
+      "completed": true,
+      "violations": 0,
+      "spawns": 0,
+      "firstPickupSec": -1,
+      "gaps": [],
+      "rarity": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "collected": 0,
+      "expired": 0,
+      "perPlayer": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "finalArmy": [
+        67,
+        44,
+        18,
+        14,
+        43
+      ],
+      "teleports": 0,
+      "emps": 1,
+      "empStunned": 13,
+      "majorEvents": 3,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 2,
+      "winner": 0,
+      "leaderTook": 0,
+      "trailingTook": 0,
+      "msMean": 0.49073875938069117
+    },
+    {
+      "diff": "recruit",
+      "chaos": true,
+      "completed": true,
+      "violations": 0,
+      "spawns": 10,
+      "firstPickupSec": 23.6,
+      "gaps": [
+        34.8,
+        27.9,
+        23.03333333333333,
+        26.700000000000003,
+        20.633333333333326
+      ],
+      "rarity": [
+        4,
+        0,
+        0,
+        0
+      ],
+      "collected": 2,
+      "expired": 0,
+      "perPlayer": [
+        0,
+        1,
+        0,
+        1,
+        0
+      ],
+      "finalArmy": [
+        88,
+        105,
+        0,
+        10,
+        23
+      ],
+      "teleports": 2,
+      "emps": 2,
+      "empStunned": 1,
+      "majorEvents": 4,
+      "finalGoldenAt": 21.066666666666666,
+      "finalGoldenWinner": 2,
+      "winner": 1,
+      "leaderTook": 1,
+      "trailingTook": 1,
+      "msMean": 0.5614549601092929
+    },
+    {
+      "diff": "recruit",
+      "chaos": false,
+      "completed": true,
+      "violations": 0,
+      "spawns": 0,
+      "firstPickupSec": -1,
+      "gaps": [],
+      "rarity": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "collected": 0,
+      "expired": 0,
+      "perPlayer": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "finalArmy": [
+        71,
+        9,
+        50,
+        80,
+        29
+      ],
+      "teleports": 0,
+      "emps": 0,
+      "empStunned": 0,
+      "majorEvents": 4,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 4,
+      "winner": 3,
+      "leaderTook": 0,
+      "trailingTook": 0,
+      "msMean": 0.5643636020036421
+    },
+    {
+      "diff": "recruit",
+      "chaos": true,
+      "completed": true,
+      "violations": 0,
+      "spawns": 11,
+      "firstPickupSec": 20.166666666666668,
+      "gaps": [
+        24.866666666666664,
+        21.766666666666666,
+        22.03333333333333,
+        27.16666666666667,
+        25.26666666666668,
+        25.299999999999983
+      ],
+      "rarity": [
+        5,
+        1,
+        0,
+        0
+      ],
+      "collected": 2,
+      "expired": 0,
+      "perPlayer": [
+        1,
+        0,
+        0,
+        1,
+        0
+      ],
+      "finalArmy": [
+        100,
+        8,
+        2,
+        23,
+        136
+      ],
+      "teleports": 0,
+      "emps": 0,
+      "empStunned": 0,
+      "majorEvents": 3,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 0,
+      "winner": 4,
+      "leaderTook": 0,
+      "trailingTook": 1,
+      "msMean": 0.5439313123861629
+    },
+    {
+      "diff": "recruit",
+      "chaos": false,
+      "completed": true,
+      "violations": 0,
+      "spawns": 0,
+      "firstPickupSec": -1,
+      "gaps": [],
+      "rarity": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "collected": 0,
+      "expired": 0,
+      "perPlayer": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "finalArmy": [
+        36,
+        54,
+        14,
+        64,
+        68
+      ],
+      "teleports": 0,
+      "emps": 3,
+      "empStunned": 58,
+      "majorEvents": 4,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 3,
+      "winner": 4,
+      "leaderTook": 0,
+      "trailingTook": 0,
+      "msMean": 0.558039224043717
+    },
+    {
+      "diff": "recruit",
+      "chaos": true,
+      "completed": true,
+      "violations": 0,
+      "spawns": 10,
+      "firstPickupSec": 15.3,
+      "gaps": [
+        32.8,
+        34.36666666666667,
+        34.46666666666667,
+        20.19999999999999,
+        28.80000000000001
+      ],
+      "rarity": [
+        1,
+        2,
+        1,
+        0
+      ],
+      "collected": 2,
+      "expired": 0,
+      "perPlayer": [
+        0,
+        0,
+        0,
+        0,
+        2
+      ],
+      "finalArmy": [
+        94,
+        49,
+        87,
+        25,
+        54
+      ],
+      "teleports": 1,
+      "emps": 2,
+      "empStunned": 2,
+      "majorEvents": 4,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 2,
+      "winner": 0,
+      "leaderTook": 0,
+      "trailingTook": 1,
+      "msMean": 0.5743139428051293
+    },
+    {
+      "diff": "recruit",
+      "chaos": false,
+      "completed": true,
+      "violations": 0,
+      "spawns": 0,
+      "firstPickupSec": -1,
+      "gaps": [],
+      "rarity": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "collected": 0,
+      "expired": 0,
+      "perPlayer": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "finalArmy": [
+        63,
+        61,
+        40,
+        12,
+        112
+      ],
+      "teleports": 0,
+      "emps": 2,
+      "empStunned": 30,
+      "majorEvents": 3,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 0,
+      "winner": 4,
+      "leaderTook": 0,
+      "trailingTook": 0,
+      "msMean": 0.5423738561019905
+    },
+    {
+      "diff": "recruit",
+      "chaos": true,
+      "completed": true,
+      "violations": 0,
+      "spawns": 11,
+      "firstPickupSec": 15.833333333333334,
+      "gaps": [
+        29.03333333333333,
+        20.499999999999993,
+        26.366666666666674,
+        25.03333333333333,
+        26.433333333333323,
+        26.53333333333333
+      ],
+      "rarity": [
+        4,
+        1,
+        0,
+        0
+      ],
+      "collected": 2,
+      "expired": 0,
+      "perPlayer": [
+        0,
+        0,
+        0,
+        1,
+        1
+      ],
+      "finalArmy": [
+        99,
+        83,
+        11,
+        20,
+        4
+      ],
+      "teleports": 3,
+      "emps": 0,
+      "empStunned": 0,
+      "majorEvents": 4,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 0,
+      "winner": 0,
+      "leaderTook": 0,
+      "trailingTook": 2,
+      "msMean": 0.5176219244080242
+    },
+    {
+      "diff": "recruit",
+      "chaos": false,
+      "completed": true,
+      "violations": 0,
+      "spawns": 0,
+      "firstPickupSec": -1,
+      "gaps": [],
+      "rarity": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "collected": 0,
+      "expired": 0,
+      "perPlayer": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "finalArmy": [
+        86,
+        119,
+        35,
+        27,
+        48
+      ],
+      "teleports": 0,
+      "emps": 0,
+      "empStunned": 0,
+      "majorEvents": 4,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 0,
+      "winner": 1,
+      "leaderTook": 0,
+      "trailingTook": 0,
+      "msMean": 0.5745363204007303
+    },
+    {
+      "diff": "recruit",
+      "chaos": true,
+      "completed": true,
+      "violations": 0,
+      "spawns": 9,
+      "firstPickupSec": 23.766666666666666,
+      "gaps": [
+        34.2,
+        30.86666666666666,
+        31.900000000000006,
+        27.033333333333346
+      ],
+      "rarity": [
+        3,
+        2,
+        0,
+        0
+      ],
+      "collected": 3,
+      "expired": 0,
+      "perPlayer": [
+        1,
+        0,
+        0,
+        0,
+        2
+      ],
+      "finalArmy": [
+        104,
+        19,
+        97,
+        50,
+        40
+      ],
+      "teleports": 2,
+      "emps": 1,
+      "empStunned": 9,
+      "majorEvents": 4,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 2,
+      "winner": 0,
+      "leaderTook": 0,
+      "trailingTook": 1,
+      "msMean": 0.5397853174863694
+    },
+    {
+      "diff": "recruit",
+      "chaos": false,
+      "completed": true,
+      "violations": 0,
+      "spawns": 0,
+      "firstPickupSec": -1,
+      "gaps": [],
+      "rarity": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "collected": 0,
+      "expired": 0,
+      "perPlayer": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "finalArmy": [
+        60,
+        88,
+        77,
+        43,
+        29
+      ],
+      "teleports": 0,
+      "emps": 0,
+      "empStunned": 0,
+      "majorEvents": 3,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 2,
+      "winner": 1,
+      "leaderTook": 0,
+      "trailingTook": 0,
+      "msMean": 0.5217221750455527
+    },
+    {
+      "diff": "commander",
+      "chaos": true,
+      "completed": true,
+      "violations": 0,
+      "spawns": 9,
+      "firstPickupSec": 21.366666666666667,
+      "gaps": [
+        31.96666666666667,
+        30.800000000000004,
+        33.633333333333326,
+        22.533333333333346
+      ],
+      "rarity": [
+        0,
+        2,
+        0,
+        0
+      ],
+      "collected": 4,
+      "expired": 0,
+      "perPlayer": [
+        1,
+        0,
+        3,
+        0,
+        0
+      ],
+      "finalArmy": [
+        20,
+        131,
+        10,
+        10,
+        42
+      ],
+      "teleports": 3,
+      "emps": 2,
+      "empStunned": 6,
+      "majorEvents": 4,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 4,
+      "winner": 1,
+      "leaderTook": 0,
+      "trailingTook": 4,
+      "msMean": 0.4945606052823633
+    },
+    {
+      "diff": "commander",
+      "chaos": false,
+      "completed": true,
+      "violations": 0,
+      "spawns": 0,
+      "firstPickupSec": -1,
+      "gaps": [],
+      "rarity": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "collected": 0,
+      "expired": 0,
+      "perPlayer": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "finalArmy": [
+        0,
+        120,
+        16,
+        56,
+        11
+      ],
+      "teleports": 0,
+      "emps": 2,
+      "empStunned": 19,
+      "majorEvents": 4,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 1,
+      "winner": 1,
+      "leaderTook": 0,
+      "trailingTook": 0,
+      "msMean": 0.5186154493624701
+    },
+    {
+      "diff": "commander",
+      "chaos": true,
+      "completed": true,
+      "violations": 0,
+      "spawns": 10,
+      "firstPickupSec": 23.6,
+      "gaps": [
+        21.066666666666663,
+        30.06666666666667,
+        31.5,
+        21,
+        28.63333333333334
+      ],
+      "rarity": [
+        3,
+        1,
+        1,
+        0
+      ],
+      "collected": 4,
+      "expired": 0,
+      "perPlayer": [
+        0,
+        1,
+        1,
+        0,
+        2
+      ],
+      "finalArmy": [
+        26,
+        11,
+        7,
+        84,
+        44
+      ],
+      "teleports": 3,
+      "emps": 1,
+      "empStunned": 7,
+      "majorEvents": 3,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 4,
+      "winner": 3,
+      "leaderTook": 0,
+      "trailingTook": 3,
+      "msMean": 0.5443121080146331
+    },
+    {
+      "diff": "commander",
+      "chaos": false,
+      "completed": true,
+      "violations": 0,
+      "spawns": 0,
+      "firstPickupSec": -1,
+      "gaps": [],
+      "rarity": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "collected": 0,
+      "expired": 0,
+      "perPlayer": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "finalArmy": [
+        83,
+        4,
+        0,
+        34,
+        29
+      ],
+      "teleports": 0,
+      "emps": 2,
+      "empStunned": 28,
+      "majorEvents": 4,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 2,
+      "winner": 0,
+      "leaderTook": 0,
+      "trailingTook": 0,
+      "msMean": 0.4928443036430589
+    },
+    {
+      "diff": "commander",
+      "chaos": true,
+      "completed": true,
+      "violations": 0,
+      "spawns": 9,
+      "firstPickupSec": 20.166666666666668,
+      "gaps": [
+        28.566666666666666,
+        32.36666666666666,
+        25.16666666666667,
+        23.266666666666666,
+        23.933333333333337
+      ],
+      "rarity": [
+        1,
+        3,
+        0,
+        0
+      ],
+      "collected": 4,
+      "expired": 0,
+      "perPlayer": [
+        0,
+        0,
+        1,
+        0,
+        3
+      ],
+      "finalArmy": [
+        69,
+        23,
+        75,
+        0,
+        5
+      ],
+      "teleports": 1,
+      "emps": 0,
+      "empStunned": 0,
+      "majorEvents": 4,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 4,
+      "winner": 2,
+      "leaderTook": 0,
+      "trailingTook": 2,
+      "msMean": 0.524966481602953
+    },
+    {
+      "diff": "commander",
+      "chaos": false,
+      "completed": true,
+      "violations": 0,
+      "spawns": 0,
+      "firstPickupSec": -1,
+      "gaps": [],
+      "rarity": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "collected": 0,
+      "expired": 0,
+      "perPlayer": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "finalArmy": [
+        10,
+        34,
+        81,
+        10,
+        65
+      ],
+      "teleports": 0,
+      "emps": 1,
+      "empStunned": 16,
+      "majorEvents": 3,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 2,
+      "winner": 2,
+      "leaderTook": 0,
+      "trailingTook": 0,
+      "msMean": 0.509899499635743
+    },
+    {
+      "diff": "commander",
+      "chaos": true,
+      "completed": true,
+      "violations": 0,
+      "spawns": 10,
+      "firstPickupSec": 15.3,
+      "gaps": [
+        24.666666666666668,
+        31.83333333333333,
+        34.5,
+        28.66666666666667,
+        21.933333333333337
+      ],
+      "rarity": [
+        2,
+        1,
+        1,
+        1
+      ],
+      "collected": 5,
+      "expired": 0,
+      "perPlayer": [
+        0,
+        2,
+        2,
+        1,
+        0
+      ],
+      "finalArmy": [
+        49,
+        156,
+        27,
+        22,
+        72
+      ],
+      "teleports": 3,
+      "emps": 1,
+      "empStunned": 47,
+      "majorEvents": 4,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 2,
+      "winner": 1,
+      "leaderTook": 2,
+      "trailingTook": 2,
+      "msMean": 0.5354612211293167
+    },
+    {
+      "diff": "commander",
+      "chaos": false,
+      "completed": true,
+      "violations": 0,
+      "spawns": 0,
+      "firstPickupSec": -1,
+      "gaps": [],
+      "rarity": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "collected": 0,
+      "expired": 0,
+      "perPlayer": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "finalArmy": [
+        32,
+        99,
+        12,
+        21,
+        31
+      ],
+      "teleports": 0,
+      "emps": 0,
+      "empStunned": 0,
+      "majorEvents": 4,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 0,
+      "winner": 1,
+      "leaderTook": 0,
+      "trailingTook": 0,
+      "msMean": 0.4863237925318497
+    },
+    {
+      "diff": "commander",
+      "chaos": true,
+      "completed": true,
+      "violations": 0,
+      "spawns": 10,
+      "firstPickupSec": 15.833333333333334,
+      "gaps": [
+        34.3,
+        22.166666666666664,
+        26.60000000000001,
+        30.299999999999983,
+        32.166666666666686
+      ],
+      "rarity": [
+        2,
+        1,
+        1,
+        0
+      ],
+      "collected": 2,
+      "expired": 0,
+      "perPlayer": [
+        0,
+        1,
+        0,
+        0,
+        1
+      ],
+      "finalArmy": [
+        43,
+        81,
+        78,
+        59,
+        11
+      ],
+      "teleports": 1,
+      "emps": 0,
+      "empStunned": 0,
+      "majorEvents": 3,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 4,
+      "winner": 1,
+      "leaderTook": 0,
+      "trailingTook": 0,
+      "msMean": 0.506723530965413
+    },
+    {
+      "diff": "commander",
+      "chaos": false,
+      "completed": true,
+      "violations": 0,
+      "spawns": 0,
+      "firstPickupSec": -1,
+      "gaps": [],
+      "rarity": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "collected": 0,
+      "expired": 0,
+      "perPlayer": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "finalArmy": [
+        80,
+        15,
+        127,
+        102,
+        2
+      ],
+      "teleports": 0,
+      "emps": 0,
+      "empStunned": 0,
+      "majorEvents": 3,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 0,
+      "winner": 2,
+      "leaderTook": 0,
+      "trailingTook": 0,
+      "msMean": 0.519452824772338
+    },
+    {
+      "diff": "commander",
+      "chaos": true,
+      "completed": true,
+      "violations": 0,
+      "spawns": 10,
+      "firstPickupSec": 23.766666666666666,
+      "gaps": [
+        34.86666666666667,
+        25.500000000000007,
+        26.19999999999999,
+        29.86666666666666,
+        23.76666666666668
+      ],
+      "rarity": [
+        3,
+        1,
+        0,
+        0
+      ],
+      "collected": 2,
+      "expired": 0,
+      "perPlayer": [
+        1,
+        0,
+        1,
+        0,
+        0
+      ],
+      "finalArmy": [
+        45,
+        102,
+        88,
+        29,
+        18
+      ],
+      "teleports": 1,
+      "emps": 0,
+      "empStunned": 0,
+      "majorEvents": 3,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 0,
+      "winner": 1,
+      "leaderTook": 0,
+      "trailingTook": 0,
+      "msMean": 0.5255265014571483
+    },
+    {
+      "diff": "commander",
+      "chaos": false,
+      "completed": true,
+      "violations": 0,
+      "spawns": 0,
+      "firstPickupSec": -1,
+      "gaps": [],
+      "rarity": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "collected": 0,
+      "expired": 0,
+      "perPlayer": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "finalArmy": [
+        39,
+        58,
+        67,
+        8,
+        110
+      ],
+      "teleports": 0,
+      "emps": 0,
+      "empStunned": 0,
+      "majorEvents": 4,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 1,
+      "winner": 4,
+      "leaderTook": 0,
+      "trailingTook": 0,
+      "msMean": 0.5185097234971989
+    },
+    {
+      "diff": "titan",
+      "chaos": true,
+      "completed": true,
+      "violations": 0,
+      "spawns": 10,
+      "firstPickupSec": 21.366666666666667,
+      "gaps": [
+        29.666666666666664,
+        21.799999999999997,
+        21.60000000000001,
+        25.633333333333326,
+        23.133333333333326,
+        20.400000000000006
+      ],
+      "rarity": [
+        2,
+        3,
+        1,
+        0
+      ],
+      "collected": 6,
+      "expired": 0,
+      "perPlayer": [
+        0,
+        3,
+        1,
+        1,
+        1
+      ],
+      "finalArmy": [
+        60,
+        72,
+        18,
+        56,
+        39
+      ],
+      "teleports": 1,
+      "emps": 0,
+      "empStunned": 0,
+      "majorEvents": 3,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 0,
+      "winner": 1,
+      "leaderTook": 0,
+      "trailingTook": 3,
+      "msMean": 0.5354183207650426
+    },
+    {
+      "diff": "titan",
+      "chaos": false,
+      "completed": true,
+      "violations": 0,
+      "spawns": 0,
+      "firstPickupSec": -1,
+      "gaps": [],
+      "rarity": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "collected": 0,
+      "expired": 0,
+      "perPlayer": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "finalArmy": [
+        27,
+        21,
+        134,
+        24,
+        2
+      ],
+      "teleports": 0,
+      "emps": 0,
+      "empStunned": 0,
+      "majorEvents": 3,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 1,
+      "winner": 2,
+      "leaderTook": 0,
+      "trailingTook": 0,
+      "msMean": 0.4705037542805839
+    },
+    {
+      "diff": "titan",
+      "chaos": true,
+      "completed": true,
+      "violations": 0,
+      "spawns": 9,
+      "firstPickupSec": 23.6,
+      "gaps": [
+        23.03333333333333,
+        29.133333333333333,
+        20.46666666666667,
+        34.766666666666666,
+        21.19999999999999
+      ],
+      "rarity": [
+        2,
+        2,
+        1,
+        0
+      ],
+      "collected": 3,
+      "expired": 0,
+      "perPlayer": [
+        1,
+        0,
+        0,
+        0,
+        2
+      ],
+      "finalArmy": [
+        8,
+        96,
+        27,
+        5,
+        3
+      ],
+      "teleports": 0,
+      "emps": 2,
+      "empStunned": 36,
+      "majorEvents": 4,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 0,
+      "winner": 1,
+      "leaderTook": 0,
+      "trailingTook": 1,
+      "msMean": 0.5125114105647249
+    },
+    {
+      "diff": "titan",
+      "chaos": false,
+      "completed": true,
+      "violations": 0,
+      "spawns": 0,
+      "firstPickupSec": -1,
+      "gaps": [],
+      "rarity": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "collected": 0,
+      "expired": 0,
+      "perPlayer": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "finalArmy": [
+        0,
+        138,
+        5,
+        38,
+        7
+      ],
+      "teleports": 0,
+      "emps": 1,
+      "empStunned": 4,
+      "majorEvents": 4,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 4,
+      "winner": 1,
+      "leaderTook": 0,
+      "trailingTook": 0,
+      "msMean": 0.5449766499089198
+    },
+    {
+      "diff": "titan",
+      "chaos": true,
+      "completed": true,
+      "violations": 0,
+      "spawns": 9,
+      "firstPickupSec": 20.166666666666668,
+      "gaps": [
+        27.333333333333332,
+        26.83333333333333,
+        34.400000000000006,
+        29.10000000000001,
+        34.66666666666666
+      ],
+      "rarity": [
+        2,
+        1,
+        2,
+        0
+      ],
+      "collected": 6,
+      "expired": 0,
+      "perPlayer": [
+        1,
+        1,
+        1,
+        1,
+        2
+      ],
+      "finalArmy": [
+        20,
+        28,
+        135,
+        23,
+        27
+      ],
+      "teleports": 0,
+      "emps": 1,
+      "empStunned": 0,
+      "majorEvents": 2,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 2,
+      "winner": 2,
+      "leaderTook": 2,
+      "trailingTook": 3,
+      "msMean": 0.5369390677595286
+    },
+    {
+      "diff": "titan",
+      "chaos": false,
+      "completed": true,
+      "violations": 0,
+      "spawns": 0,
+      "firstPickupSec": -1,
+      "gaps": [],
+      "rarity": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "collected": 0,
+      "expired": 0,
+      "perPlayer": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "finalArmy": [
+        118,
+        34,
+        5,
+        8,
+        4
+      ],
+      "teleports": 0,
+      "emps": 4,
+      "empStunned": 22,
+      "majorEvents": 4,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 4,
+      "winner": 0,
+      "leaderTook": 0,
+      "trailingTook": 0,
+      "msMean": 0.4704565626594697
+    },
+    {
+      "diff": "titan",
+      "chaos": true,
+      "completed": true,
+      "violations": 0,
+      "spawns": 10,
+      "firstPickupSec": 15.3,
+      "gaps": [
+        24.900000000000002,
+        25,
+        31.066666666666663,
+        34.10000000000001,
+        26.566666666666663
+      ],
+      "rarity": [
+        5,
+        0,
+        0,
+        0
+      ],
+      "collected": 6,
+      "expired": 0,
+      "perPlayer": [
+        1,
+        4,
+        0,
+        0,
+        1
+      ],
+      "finalArmy": [
+        119,
+        103,
+        32,
+        13,
+        4
+      ],
+      "teleports": 3,
+      "emps": 0,
+      "empStunned": 0,
+      "majorEvents": 4,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 2,
+      "winner": 0,
+      "leaderTook": 2,
+      "trailingTook": 2,
+      "msMean": 0.5468235632057931
+    },
+    {
+      "diff": "titan",
+      "chaos": false,
+      "completed": true,
+      "violations": 0,
+      "spawns": 0,
+      "firstPickupSec": -1,
+      "gaps": [],
+      "rarity": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "collected": 0,
+      "expired": 0,
+      "perPlayer": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "finalArmy": [
+        6,
+        133,
+        14,
+        15,
+        19
+      ],
+      "teleports": 0,
+      "emps": 0,
+      "empStunned": 0,
+      "majorEvents": 4,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 0,
+      "winner": 1,
+      "leaderTook": 0,
+      "trailingTook": 0,
+      "msMean": 0.4882946287796615
+    },
+    {
+      "diff": "titan",
+      "chaos": true,
+      "completed": true,
+      "violations": 0,
+      "spawns": 10,
+      "firstPickupSec": 15.833333333333334,
+      "gaps": [
+        24.133333333333333,
+        25.133333333333326,
+        26.200000000000003,
+        34.10000000000001,
+        28.866666666666674
+      ],
+      "rarity": [
+        4,
+        0,
+        1,
+        0
+      ],
+      "collected": 7,
+      "expired": 0,
+      "perPlayer": [
+        1,
+        1,
+        2,
+        2,
+        1
+      ],
+      "finalArmy": [
+        42,
+        23,
+        38,
+        130,
+        8
+      ],
+      "teleports": 2,
+      "emps": 1,
+      "empStunned": 0,
+      "majorEvents": 3,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 3,
+      "winner": 3,
+      "leaderTook": 1,
+      "trailingTook": 3,
+      "msMean": 0.475459982331544
+    },
+    {
+      "diff": "titan",
+      "chaos": false,
+      "completed": true,
+      "violations": 0,
+      "spawns": 0,
+      "firstPickupSec": -1,
+      "gaps": [],
+      "rarity": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "collected": 0,
+      "expired": 0,
+      "perPlayer": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "finalArmy": [
+        9,
+        65,
+        24,
+        139,
+        51
+      ],
+      "teleports": 0,
+      "emps": 0,
+      "empStunned": 0,
+      "majorEvents": 4,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 4,
+      "winner": 3,
+      "leaderTook": 0,
+      "trailingTook": 0,
+      "msMean": 0.49631695136622594
+    },
+    {
+      "diff": "titan",
+      "chaos": true,
+      "completed": true,
+      "violations": 0,
+      "spawns": 9,
+      "firstPickupSec": 23.766666666666666,
+      "gaps": [
+        29.666666666666664,
+        28.6,
+        30.96666666666667,
+        30.26666666666668
+      ],
+      "rarity": [
+        1,
+        1,
+        2,
+        0
+      ],
+      "collected": 3,
+      "expired": 0,
+      "perPlayer": [
+        1,
+        0,
+        1,
+        1,
+        0
+      ],
+      "finalArmy": [
+        26,
+        105,
+        97,
+        11,
+        16
+      ],
+      "teleports": 3,
+      "emps": 0,
+      "empStunned": 0,
+      "majorEvents": 4,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 4,
+      "winner": 1,
+      "leaderTook": 1,
+      "trailingTook": 2,
+      "msMean": 0.5431739462660183
+    },
+    {
+      "diff": "titan",
+      "chaos": false,
+      "completed": true,
+      "violations": 0,
+      "spawns": 0,
+      "firstPickupSec": -1,
+      "gaps": [],
+      "rarity": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "collected": 0,
+      "expired": 0,
+      "perPlayer": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "finalArmy": [
+        47,
+        147,
+        51,
+        0,
+        17
+      ],
+      "teleports": 0,
+      "emps": 0,
+      "empStunned": 0,
+      "majorEvents": 3,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 0,
+      "winner": 1,
+      "leaderTook": 0,
+      "trailingTook": 0,
+      "msMean": 0.5369278506376035
+    },
+    {
+      "diff": "omega",
+      "chaos": true,
+      "completed": true,
+      "violations": 0,
+      "spawns": 9,
+      "firstPickupSec": 21.366666666666667,
+      "gaps": [
+        34.8,
+        33.666666666666664,
+        31.46666666666667,
+        29.16666666666667,
+        21.19999999999999
+      ],
+      "rarity": [
+        2,
+        2,
+        1,
+        0
+      ],
+      "collected": 4,
+      "expired": 0,
+      "perPlayer": [
+        1,
+        1,
+        1,
+        0,
+        1
+      ],
+      "finalArmy": [
+        42,
+        104,
+        3,
+        35,
+        4
+      ],
+      "teleports": 4,
+      "emps": 1,
+      "empStunned": 0,
+      "majorEvents": 4,
+      "finalGoldenAt": 45.233333333333334,
+      "finalGoldenWinner": 2,
+      "winner": 1,
+      "leaderTook": 0,
+      "trailingTook": 1,
+      "msMean": 0.49573176229515065
+    },
+    {
+      "diff": "omega",
+      "chaos": false,
+      "completed": true,
+      "violations": 0,
+      "spawns": 0,
+      "firstPickupSec": -1,
+      "gaps": [],
+      "rarity": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "collected": 0,
+      "expired": 0,
+      "perPlayer": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "finalArmy": [
+        33,
+        128,
+        22,
+        23,
+        17
+      ],
+      "teleports": 0,
+      "emps": 0,
+      "empStunned": 0,
+      "majorEvents": 4,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 0,
+      "winner": 1,
+      "leaderTook": 0,
+      "trailingTook": 0,
+      "msMean": 0.590509222404439
+    },
+    {
+      "diff": "omega",
+      "chaos": true,
+      "completed": true,
+      "violations": 0,
+      "spawns": 9,
+      "firstPickupSec": 23.6,
+      "gaps": [
+        34.96666666666667,
+        29.499999999999993,
+        29.066666666666677,
+        29.766666666666666
+      ],
+      "rarity": [
+        2,
+        1,
+        1,
+        0
+      ],
+      "collected": 4,
+      "expired": 0,
+      "perPlayer": [
+        1,
+        2,
+        0,
+        0,
+        1
+      ],
+      "finalArmy": [
+        18,
+        9,
+        28,
+        91,
+        127
+      ],
+      "teleports": 2,
+      "emps": 1,
+      "empStunned": 2,
+      "majorEvents": 4,
+      "finalGoldenAt": 24.066666666666666,
+      "finalGoldenWinner": 3,
+      "winner": 4,
+      "leaderTook": 1,
+      "trailingTook": 2,
+      "msMean": 0.4662086799637444
+    },
+    {
+      "diff": "omega",
+      "chaos": false,
+      "completed": true,
+      "violations": 0,
+      "spawns": 0,
+      "firstPickupSec": -1,
+      "gaps": [],
+      "rarity": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "collected": 0,
+      "expired": 0,
+      "perPlayer": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "finalArmy": [
+        0,
+        88,
+        56,
+        14,
+        118
+      ],
+      "teleports": 0,
+      "emps": 0,
+      "empStunned": 0,
+      "majorEvents": 4,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 1,
+      "winner": 4,
+      "leaderTook": 0,
+      "trailingTook": 0,
+      "msMean": 0.47660921548266527
+    },
+    {
+      "diff": "omega",
+      "chaos": true,
+      "completed": true,
+      "violations": 0,
+      "spawns": 9,
+      "firstPickupSec": 20.166666666666668,
+      "gaps": [
+        20.433333333333334,
+        34.699999999999996,
+        34.33333333333334,
+        30.533333333333317,
+        24.200000000000017
+      ],
+      "rarity": [
+        4,
+        0,
+        1,
+        0
+      ],
+      "collected": 6,
+      "expired": 0,
+      "perPlayer": [
+        2,
+        0,
+        1,
+        1,
+        2
+      ],
+      "finalArmy": [
+        2,
+        92,
+        8,
+        11,
+        54
+      ],
+      "teleports": 2,
+      "emps": 0,
+      "empStunned": 0,
+      "majorEvents": 4,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 2,
+      "winner": 1,
+      "leaderTook": 0,
+      "trailingTook": 4,
+      "msMean": 0.489346576867132
+    },
+    {
+      "diff": "omega",
+      "chaos": false,
+      "completed": true,
+      "violations": 0,
+      "spawns": 0,
+      "firstPickupSec": -1,
+      "gaps": [],
+      "rarity": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "collected": 0,
+      "expired": 0,
+      "perPlayer": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "finalArmy": [
+        37,
+        136,
+        70,
+        58,
+        23
+      ],
+      "teleports": 0,
+      "emps": 0,
+      "empStunned": 0,
+      "majorEvents": 4,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 4,
+      "winner": 1,
+      "leaderTook": 0,
+      "trailingTook": 0,
+      "msMean": 0.515676126593845
+    },
+    {
+      "diff": "omega",
+      "chaos": true,
+      "completed": true,
+      "violations": 0,
+      "spawns": 10,
+      "firstPickupSec": 15.3,
+      "gaps": [
+        28.13333333333333,
+        31.93333333333333,
+        28.5,
+        25.33333333333333,
+        26.433333333333337
+      ],
+      "rarity": [
+        3,
+        1,
+        1,
+        0
+      ],
+      "collected": 7,
+      "expired": 0,
+      "perPlayer": [
+        1,
+        1,
+        0,
+        1,
+        4
+      ],
+      "finalArmy": [
+        71,
+        136,
+        6,
+        44,
+        17
+      ],
+      "teleports": 2,
+      "emps": 0,
+      "empStunned": 0,
+      "majorEvents": 3,
+      "finalGoldenAt": 41.2,
+      "finalGoldenWinner": 3,
+      "winner": 1,
+      "leaderTook": 1,
+      "trailingTook": 5,
+      "msMean": 0.5388054546447923
+    },
+    {
+      "diff": "omega",
+      "chaos": false,
+      "completed": true,
+      "violations": 0,
+      "spawns": 0,
+      "firstPickupSec": -1,
+      "gaps": [],
+      "rarity": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "collected": 0,
+      "expired": 0,
+      "perPlayer": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "finalArmy": [
+        3,
+        1,
+        19,
+        91,
+        34
+      ],
+      "teleports": 0,
+      "emps": 1,
+      "empStunned": 4,
+      "majorEvents": 4,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 0,
+      "winner": 3,
+      "leaderTook": 0,
+      "trailingTook": 0,
+      "msMean": 0.5255382080144436
+    },
+    {
+      "diff": "omega",
+      "chaos": true,
+      "completed": true,
+      "violations": 0,
+      "spawns": 9,
+      "firstPickupSec": 15.833333333333334,
+      "gaps": [
+        24.366666666666667,
+        32.599999999999994,
+        31.333333333333343,
+        30.466666666666654,
+        34.70000000000002
+      ],
+      "rarity": [
+        2,
+        2,
+        0,
+        0
+      ],
+      "collected": 6,
+      "expired": 0,
+      "perPlayer": [
+        0,
+        1,
+        3,
+        2,
+        0
+      ],
+      "finalArmy": [
+        30,
+        132,
+        16,
+        2,
+        1
+      ],
+      "teleports": 2,
+      "emps": 0,
+      "empStunned": 0,
+      "majorEvents": 3,
+      "finalGoldenAt": 44.43333333333333,
+      "finalGoldenWinner": 1,
+      "winner": 1,
+      "leaderTook": 1,
+      "trailingTook": 3,
+      "msMean": 0.541547203460747
+    },
+    {
+      "diff": "omega",
+      "chaos": false,
+      "completed": true,
+      "violations": 0,
+      "spawns": 0,
+      "firstPickupSec": -1,
+      "gaps": [],
+      "rarity": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "collected": 0,
+      "expired": 0,
+      "perPlayer": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "finalArmy": [
+        44,
+        30,
+        10,
+        0,
+        119
+      ],
+      "teleports": 0,
+      "emps": 0,
+      "empStunned": 0,
+      "majorEvents": 4,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 0,
+      "winner": 4,
+      "leaderTook": 0,
+      "trailingTook": 0,
+      "msMean": 0.5191250136610935
+    },
+    {
+      "diff": "omega",
+      "chaos": true,
+      "completed": true,
+      "violations": 0,
+      "spawns": 10,
+      "firstPickupSec": 23.766666666666666,
+      "gaps": [
+        30.833333333333336,
+        34.300000000000004,
+        34.06666666666666,
+        27.5,
+        21.599999999999994
+      ],
+      "rarity": [
+        2,
+        0,
+        1,
+        2
+      ],
+      "collected": 7,
+      "expired": 0,
+      "perPlayer": [
+        0,
+        2,
+        0,
+        0,
+        5
+      ],
+      "finalArmy": [
+        8,
+        128,
+        16,
+        16,
+        2
+      ],
+      "teleports": 1,
+      "emps": 1,
+      "empStunned": 0,
+      "majorEvents": 4,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 4,
+      "winner": 1,
+      "leaderTook": 0,
+      "trailingTook": 2,
+      "msMean": 0.46944233041888256
+    },
+    {
+      "diff": "omega",
+      "chaos": false,
+      "completed": true,
+      "violations": 0,
+      "spawns": 0,
+      "firstPickupSec": -1,
+      "gaps": [],
+      "rarity": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "collected": 0,
+      "expired": 0,
+      "perPlayer": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "finalArmy": [
+        9,
+        128,
+        77,
+        88,
+        11
+      ],
+      "teleports": 0,
+      "emps": 0,
+      "empStunned": 0,
+      "majorEvents": 4,
+      "finalGoldenAt": 46.96666666666667,
+      "finalGoldenWinner": 3,
+      "winner": 1,
+      "leaderTook": 0,
+      "trailingTook": 0,
+      "msMean": 0.5577711979962482
+    }
+  ]
+}

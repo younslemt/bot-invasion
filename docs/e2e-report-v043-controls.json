@@ -1,5 +1,5 @@
 {
-  "date": "2026-11-30T15:52:39.185Z",
+  "date": "2026-11-30T16:47:49.265Z",
   "checks": [
     {
       "name": "FIRE button visible bottom-right, larger than HACK",
@@ -59,7 +59,7 @@
     {
       "name": "hold FIRE = auto-aim on a visible enemy, turret on it",
       "pass": true,
-      "detail": "aim -2.21 vs target -2.21, shots +3"
+      "detail": "aim -2.79 vs target -2.58, shots +3"
     },
     {
       "name": "desktop: FIRE button hidden (mouse keeps click-to-fire)",

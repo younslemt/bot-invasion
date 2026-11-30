@@ -9,7 +9,7 @@
 import { CONFIG, secToTicks } from '../shared/config.ts';
 import { NEUTRAL, type GameEvent, type PlayerStats, type Unit } from '../shared/types.ts';
 import type { World } from '../sim/world.ts';
-import { CLS, EV_TYPES, PHASES, WEAPONS, type WireSnapshot } from './protocol.ts';
+import { CLS, EV_TYPES, PHASES, PICKUP_KINDS, WEAPONS, type WireSnapshot } from './protocol.ts';
 
 /** Half-size of the interest area around a player's focus point (world px). */
 export const VIEW_HW = 1150;
@@ -47,7 +47,7 @@ function eventPos(w: World, e: GameEvent): [number, number] | null {
 export function filterEvents(w: World, events: readonly GameEvent[], me: number, fx: number, fy: number): GameEvent[] {
   const out: GameEvent[] = [];
   for (const e of events) {
-    if (e.t === 'commanderDown' || e.t === 'hackSuccess') {
+    if (e.t === 'commanderDown' || e.t === 'hackSuccess' || e.t === 'pickup' || e.t === 'pickupSpawn' || e.t === 'teleport' || e.t === 'emp') {
       out.push(e);
       continue;
     }
@@ -90,6 +90,10 @@ export function encodeSnapshot(w: World, me: number, ack: number, events: readon
       Math.min(99, tick - pl.lastAimTick),
       Math.min(99, tick - pl.lastFireTick),
       Math.ceil(Math.max(0, c.hp)),
+      ...pl.buffs.map((b) => Math.max(0, b - tick)),
+      pl.portalId,
+      pl.portalId >= 0 ? tick - pl.portalStart : 0,
+      Math.max(0, pl.portalReadyAt - tick),
     ];
   });
   const mp = w.players[me]!;
@@ -123,6 +127,7 @@ export function encodeSnapshot(w: World, me: number, ack: number, events: readon
     ev: ev ? [ev.id, EV_TYPES.indexOf(ev.type), Math.round(ev.x), Math.round(ev.y), ev.phase === 'active' ? 1 : 0, ev.startTick, ev.endTick, Math.round(ev.progress * 100), ev.capturer, ev.targetId, ev.contested ? 1 : 0] : null,
     e: filterEvents(w, events, me, fx, fy),
   };
+  if (w.pickups.length) snap.pk = w.pickups.map((q) => [q.id, PICKUP_KINDS.indexOf(q.kind), q.rarity, Math.round(q.x), Math.round(q.y), Math.max(0, q.expireTick - tick)]);
   if (withStats) snap.st = w.players.map((pl) => ({ ...pl.stats }));
   if (withRadar) {
     const rd: number[] = [];
@@ -170,7 +175,14 @@ export function applySnapshot(w: World, s: WireSnapshot, me: number): void {
     c.hp = hp;
     c.active = pl.alive;
     pl.followers = [];
+    if (a.length >= 24) {
+      for (let b = 0; b < pl.buffs.length; b++) pl.buffs[b] = tick + a[16 + b]!;
+      pl.portalId = a[21]!;
+      pl.portalStart = tick - a[22]!;
+      pl.portalReadyAt = tick + a[23]!;
+    }
   });
+  w.pickups = (s.pk ?? []).map((q) => ({ id: q[0]!, kind: PICKUP_KINDS[q[1]!] ?? 'crate', rarity: q[2]!, x: q[3]!, y: q[4]!, expireTick: tick + q[5]! }));
   const mp = w.players[me];
   if (mp) {
     mp.shieldReadyAt = tick + s.me[0]!;

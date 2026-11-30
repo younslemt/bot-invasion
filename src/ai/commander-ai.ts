@@ -17,6 +17,7 @@ import { Rng } from '../shared/rng.ts';
 import { NEUTRAL, type PersonalityKind, type Player, type PlayerInput, type Unit } from '../shared/types.ts';
 import type { World } from '../sim/world.ts';
 import type { AIProfile } from './difficulty.ts';
+import { buffActive } from '../sim/chaos.ts';
 
 /**
  * Early protection (easier levels): a human seat is not attacked during the
@@ -26,7 +27,7 @@ function isProtected(w: World, p: Player, ownerId: number, _P: AIProfile): boole
   return w.graceProtects(p, ownerId);
 }
 
-type GoalKind = 'recruit' | 'fight' | 'hack' | 'capture' | 'defend' | 'event' | 'retreat' | 'recharge' | 'explore';
+type GoalKind = 'recruit' | 'fight' | 'hack' | 'capture' | 'defend' | 'event' | 'retreat' | 'recharge' | 'explore' | 'pickup' | 'portal';
 
 interface Goal {
   kind: GoalKind;
@@ -183,6 +184,11 @@ export function computeAIInput(w: World, p: Player, m: AIMemory): PlayerInput {
     m.nextRepathTick = w.tick;
   }
 
+  // Just teleported: drop the old path at once.
+  if (p.teleportTick === w.tick - 1) {
+    m.nextRepathTick = w.tick;
+    m.nextThinkTick = Math.min(m.nextThinkTick, w.tick);
+  }
   if (w.tick >= m.nextThinkTick) {
     think(w, p, c, m);
     m.nextThinkTick = w.tick + secToTicks((m.brain ?? defaultBrain(p.personality)).thinkSec * w.aiProfile(p).thinkMult) + m.rng.int(0, 3);
@@ -200,7 +206,7 @@ export function computeAIInput(w: World, p: Player, m: AIMemory): PlayerInput {
   let mx = 0;
   let my = 0;
   const gd = Math.sqrt(dist2(c.x, c.y, g.x, g.y));
-  const holdDist = g.kind === 'fight' ? 260 : g.kind === 'hack' ? 150 : g.kind === 'capture' || g.kind === 'defend' || g.kind === 'event' ? 30 : 12;
+  const holdDist = g.kind === 'fight' ? 260 : g.kind === 'hack' ? 150 : g.kind === 'capture' || g.kind === 'defend' || g.kind === 'event' ? 30 : g.kind === 'pickup' || g.kind === 'portal' ? 6 : 12;
   if (gd > holdDist) {
     if (w.tick >= m.nextRepathTick || dist2(g.x, g.y, m.pathFor.x, m.pathFor.y) > 140 * 140) {
       m.path = w.nav.findPath(c.x, c.y, g.x, g.y, c.radius);
@@ -460,6 +466,19 @@ function think(w: World, p: Player, c: Unit, m: AIMemory): void {
     if (d < 280 && ev.phase === 'active' && w.tick >= p.dashReadyAt && p.energy > 45 && ev.type === 'supplyDrop' && B.tools.dash) m.wantDash = true;
   }
 
+  // ---- v0.4.3: pickups (crates, capsules, EMP) — same rules as humans: walk onto them.
+  const PV = [1.0, 1.4, 1.9, 2.6];
+  for (const pk of w.pickups) {
+    const d = dist(pk.x, pk.y);
+    if (d > 900 * R) continue;
+    const value = pk.kind === 'crate' ? PV[pk.rarity]! : pk.kind === 'capsule' ? 1.3 : 1.2;
+    goals.push({ kind: 'pickup', x: pk.x, y: pk.y, targetId: -1, score: (P.pickupMult * value * (0.6 + W.event * 0.4) * urgency) / (1 + d / 420) });
+  }
+
+  // Temporary boosts are used while they last.
+  if (buffActive(w, p, 'rapid') || buffActive(w, p, 'overdrive')) for (const gl of goals) if (gl.kind === 'fight') gl.score *= 1.3;
+  if (buffActive(w, p, 'hackBoost')) for (const gl of goals) if (gl.kind === 'hack') gl.score *= 1.3;
+
   // ---- recharge
   if (p.energy < 20) {
     let best = w.map.pads[0]!;
@@ -486,8 +505,37 @@ function think(w: World, p: Player, c: Unit, m: AIMemory): void {
     const rc = m.recall;
     for (const gl of goals) if (gl.kind !== 'retreat' && dist2(gl.x, gl.y, rc.x, rc.y) < 260 * 260) gl.score *= 0.45;
   }
+  // Early protection: keep a respectful distance from a protected human's army (no accidental clashes).
+  const guarded = w.players.filter((q) => q.id !== p.id && q.alive && isProtected(w, p, q.id, P)).map((q) => w.core(q));
+  if (guarded.length) {
+    for (let i = goals.length - 1; i >= 0; i--) {
+      const g = goals[i]!;
+      if (g.kind !== 'retreat' && guarded.some((h) => dist2(h.x, h.y, g.x, g.y) < 520 * 520)) goals.splice(i, 1);
+    }
+    if (goals.length === 0) goals.push({ kind: 'explore', x: w.map.width / 2, y: w.map.height / 2, targetId: -1, score: 0.15 });
+  }
   goals.sort((a, b) => b.score - a.score);
   let best = goals[0]!;
+  // ---- v0.4.3: portals for escapes and long shortcuts (only when one is close and ready).
+  if (w.portals.length && w.tick >= p.portalReadyAt) {
+    let near: (typeof w.portals)[number] | null = null;
+    let nd = Infinity;
+    for (const q of w.portals) {
+      const d = dist(q.x, q.y);
+      if (d < nd) {
+        nd = d;
+        near = q;
+      }
+    }
+    if (near) {
+      const exit = w.portals[near.exit]!;
+      const viaPortal = nd + Math.sqrt(dist2(exit.x, exit.y, best.x, best.y)) + 250;
+      const direct = dist(best.x, best.y);
+      const escape = best.kind === 'retreat' && threat && nd < 320 && dist2(exit.x, exit.y, w.core(threat).x, w.core(threat).y) > 900 * 900;
+      const shortcut = best.kind !== 'retreat' && nd < 450 * P.pickupMult && direct > 1300 && viaPortal < direct * 0.6;
+      if (escape || shortcut) best = { kind: 'portal', x: near.x, y: near.y, targetId: -1, score: best.score };
+    }
+  }
   // Natural mistakes on easier levels: sometimes settle for the second-best plan (never when fleeing).
   if (goals.length > 1 && best.kind !== 'retreat' && P.mistakeChance > 0 && m.rng.chance(P.mistakeChance)) best = goals[1]!;
   m.goal = best;

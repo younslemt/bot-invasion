@@ -5,7 +5,7 @@
  * the whole game state and streams interest-managed snapshots back.
  */
 import type { Replay } from '../sim/replay.ts';
-import type { ArenaEventType, GameEvent, MatchPhase, PersonalityKind, PlayerStats, RankEntry, UnitClass, WeaponId, Difficulty } from '../shared/types.ts';
+import type { ArenaEventType, GameEvent, MatchPhase, PersonalityKind, PlayerStats, RankEntry, UnitClass, WeaponId, Difficulty, PickupKind } from '../shared/types.ts';
 
 export const PROTOCOL_VERSION = 1;
 export const WS_PATH = '/ws';
@@ -46,6 +46,8 @@ export interface MatchSetup {
   code: string;
   /** AI difficulty of this room (public rooms: COMMANDER). */
   difficulty: Difficulty;
+  /** Teleport portals of this match: [x, y, exitId, pair] (absent before v0.4.3). */
+  portals?: number[][];
 }
 
 export type ServerMsg =
@@ -88,7 +90,11 @@ export interface WireSnapshot {
   st?: PlayerStats[];
   /** Coarse radar of all armies (every ~0.5 s): x/10, y/10, owner triples. */
   rd?: number[];
+  /** v0.4.3 pickups: [id, kindIdx, rarity, x, y, ticksLeft] */
+  pk?: number[][];
 }
+
+export const PICKUP_KINDS: readonly PickupKind[] = ['crate', 'capsule', 'emp'];
 
 export const CLS: readonly UnitClass[] = ['worker', 'soldier', 'hacker', 'guardian', 'medic', 'golden'];
 export const WEAPONS: readonly WeaponId[] = ['pulse', 'twin', 'tri', 'rapid', 'heavy', 'emp', 'unit'];

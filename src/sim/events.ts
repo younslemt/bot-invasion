@@ -64,9 +64,20 @@ export function stepEvents(w: World): void {
 
 function schedule(w: World): void {
   const e = CONFIG.events;
+  // Guaranteed final objective: the Golden Robot race in the last ~40 s.
+  if (!w.finalObjectiveDone && w.tick >= w.finalObjectiveTick && w.endTick - w.tick > secToTicks(e.announceSec + 8)) {
+    w.finalObjectiveDone = true;
+    start(w, 'goldenRobot', farFromLeader(w, w.map.eventSpots), -1, -1, true);
+    return;
+  }
   if (w.tick < w.nextEventTick) return;
   if (w.endTick - w.tick < secToTicks(e.noEventLastSec + e.announceSec)) {
     w.nextEventTick = Number.POSITIVE_INFINITY;
+    return;
+  }
+  // Don't start a regular event that would still run when the final objective is due.
+  if (!w.finalObjectiveDone && w.tick + secToTicks(e.announceSec + 30) > w.finalObjectiveTick) {
+    w.nextEventTick = w.finalObjectiveTick;
     return;
   }
   const types: ArenaEventType[] = ['supplyDrop', 'goldenRobot', 'dataHeist', 'energyRush', 'bountyHunt'];
@@ -92,8 +103,13 @@ function schedule(w: World): void {
     targetId = bounty!.id;
     pos = { x: c.x, y: c.y };
   } else pos = farFromLeader(w, w.map.eventSpots);
+  start(w, type, pos, buildingId, targetId, false);
+}
 
+function start(w: World, type: ArenaEventType, pos: Vec, buildingId: number, targetId: number, final: boolean): void {
+  const e = CONFIG.events;
   const startTick = w.tick + secToTicks(e.announceSec);
+  const dur = final ? Math.min(durationOf(type), (w.endTick - startTick) / CONFIG.tickRate - 2) : durationOf(type);
   const ev: ArenaEvent = {
     id: ++w.eventSeq,
     type,
@@ -102,7 +118,7 @@ function schedule(w: World): void {
     phase: 'announce',
     announceTick: w.tick,
     startTick,
-    endTick: startTick + secToTicks(durationOf(type)),
+    endTick: startTick + secToTicks(dur),
     winner: -1,
     targetId,
     capturer: -1,

@@ -48,13 +48,15 @@ export interface AIProfile {
   leaderPressure: number;
   /** Neutral robots placed near each human seat at the start (robot availability). */
   starterNeutrals: number;
+  /** Interest in crates, capsules, EMP pickups and portal shortcuts. */
+  pickupMult: number;
 }
 
 export const DIFFICULTY_PROFILES: Record<Difficulty, AIProfile> = {
-  recruit: { thinkMult: 2.0, reactionSec: 0.85, aimErrorRad: 0.34, leadFactor: 0, fightMult: 0.45, hackMult: 0.5, fightRatioAdd: 0.45, perceptionMult: 0.75, mistakeChance: 0.25, graceSec: 30, humanFocus: 0.5, shieldReaction: 0.35, leaderPressure: 0, starterNeutrals: 10 },
-  commander: { thinkMult: 1.3, reactionSec: 0.4, aimErrorRad: 0.15, leadFactor: 0.5, fightMult: 0.9, hackMult: 0.9, fightRatioAdd: 0.1, perceptionMult: 0.9, mistakeChance: 0.1, graceSec: 10, humanFocus: 0.85, shieldReaction: 0.7, leaderPressure: 0, starterNeutrals: 4 },
-  titan: { thinkMult: 1.0, reactionSec: 0.28, aimErrorRad: 0.09, leadFactor: 0.85, fightMult: 1.15, hackMult: 1.1, fightRatioAdd: -0.05, perceptionMult: 1.0, mistakeChance: 0.03, graceSec: 0, humanFocus: 1, shieldReaction: 0.9, leaderPressure: 0.35, starterNeutrals: 0 },
-  omega: { thinkMult: 0.8, reactionSec: 0.18, aimErrorRad: 0.05, leadFactor: 1.0, fightMult: 1.3, hackMult: 1.25, fightRatioAdd: -0.12, perceptionMult: 1.1, mistakeChance: 0, graceSec: 0, humanFocus: 1, shieldReaction: 1, leaderPressure: 0.5, starterNeutrals: 0 },
+  recruit: { thinkMult: 2.0, reactionSec: 0.85, aimErrorRad: 0.34, leadFactor: 0, fightMult: 0.45, hackMult: 0.5, fightRatioAdd: 0.45, perceptionMult: 0.75, mistakeChance: 0.25, graceSec: 30, humanFocus: 0.5, shieldReaction: 0.35, leaderPressure: 0, starterNeutrals: 10, pickupMult: 0.45 },
+  commander: { thinkMult: 1.3, reactionSec: 0.4, aimErrorRad: 0.15, leadFactor: 0.5, fightMult: 0.9, hackMult: 0.9, fightRatioAdd: 0.1, perceptionMult: 0.9, mistakeChance: 0.1, graceSec: 10, humanFocus: 0.85, shieldReaction: 0.7, leaderPressure: 0, starterNeutrals: 4, pickupMult: 0.8 },
+  titan: { thinkMult: 1.0, reactionSec: 0.28, aimErrorRad: 0.09, leadFactor: 0.85, fightMult: 1.15, hackMult: 1.1, fightRatioAdd: -0.05, perceptionMult: 1.0, mistakeChance: 0.03, graceSec: 0, humanFocus: 1, shieldReaction: 0.9, leaderPressure: 0.35, starterNeutrals: 0, pickupMult: 1.05 },
+  omega: { thinkMult: 0.8, reactionSec: 0.18, aimErrorRad: 0.05, leadFactor: 1.0, fightMult: 1.3, hackMult: 1.25, fightRatioAdd: -0.12, perceptionMult: 1.1, mistakeChance: 0, graceSec: 0, humanFocus: 1, shieldReaction: 1, leaderPressure: 0.5, starterNeutrals: 0, pickupMult: 1.2 },
 };
 
 /**
@@ -63,9 +65,9 @@ export const DIFFICULTY_PROFILES: Record<Difficulty, AIProfile> = {
  * fewer hacks, more hesitation). Used only by tests and the balancing script.
  */
 export const SKILL_PROFILES: Record<SkillLevel, AIProfile> = {
-  novice: { thinkMult: 2.4, reactionSec: 0.8, aimErrorRad: 0.35, leadFactor: 0, fightMult: 0.8, hackMult: 0.45, fightRatioAdd: 0.2, perceptionMult: 0.8, mistakeChance: 0.3, graceSec: 0, humanFocus: 1, shieldReaction: 0.2, leaderPressure: 0, starterNeutrals: 0 },
-  average: { thinkMult: 1.6, reactionSec: 0.5, aimErrorRad: 0.2, leadFactor: 0.3, fightMult: 1.0, hackMult: 0.8, fightRatioAdd: 0.05, perceptionMult: 0.9, mistakeChance: 0.15, graceSec: 0, humanFocus: 1, shieldReaction: 0.5, leaderPressure: 0, starterNeutrals: 0 },
-  skilled: { thinkMult: 1.0, reactionSec: 0.3, aimErrorRad: 0.1, leadFactor: 0.7, fightMult: 1.1, hackMult: 1.1, fightRatioAdd: 0, perceptionMult: 1.0, mistakeChance: 0.04, graceSec: 0, humanFocus: 1, shieldReaction: 0.85, leaderPressure: 0, starterNeutrals: 0 },
+  novice: { thinkMult: 2.4, reactionSec: 0.8, aimErrorRad: 0.35, leadFactor: 0, fightMult: 0.8, hackMult: 0.45, fightRatioAdd: 0.2, perceptionMult: 0.8, mistakeChance: 0.3, graceSec: 0, humanFocus: 1, shieldReaction: 0.2, leaderPressure: 0, starterNeutrals: 0, pickupMult: 0.6 },
+  average: { thinkMult: 1.6, reactionSec: 0.5, aimErrorRad: 0.2, leadFactor: 0.3, fightMult: 1.0, hackMult: 0.8, fightRatioAdd: 0.05, perceptionMult: 0.9, mistakeChance: 0.15, graceSec: 0, humanFocus: 1, shieldReaction: 0.5, leaderPressure: 0, starterNeutrals: 0, pickupMult: 0.85 },
+  skilled: { thinkMult: 1.0, reactionSec: 0.3, aimErrorRad: 0.1, leadFactor: 0.7, fightMult: 1.1, hackMult: 1.1, fightRatioAdd: 0, perceptionMult: 1.0, mistakeChance: 0.04, graceSec: 0, humanFocus: 1, shieldReaction: 0.85, leaderPressure: 0, starterNeutrals: 0, pickupMult: 1.0 },
 };
 
 export function isDifficulty(v: unknown): v is Difficulty {

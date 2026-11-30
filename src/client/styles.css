@@ -446,3 +446,11 @@ button { font-family: inherit; color: inherit; cursor: pointer; border: 0; }
 @keyframes coachPop { 0% { transform: translateX(-50%) scale(0.9); box-shadow: 0 0 30px rgba(140, 255, 90, 0.8); } 100% { transform: translateX(-50%) scale(1); } }
 .ab-hack.target { animation: hackGlow 0.9s ease-in-out infinite; }
 @keyframes hackGlow { 0%, 100% { box-shadow: 0 0 0 2px rgba(255, 79, 216, 0.6), 0 0 14px rgba(255, 79, 216, 0.5); } 50% { box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.85), 0 0 28px rgba(255, 79, 216, 0.9); } }
+
+/* ---------- v0.4.3: boosts, portals ---------- */
+.buffs { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px; }
+.buffs:empty { display: none; }
+.buff { font: 800 9px var(--font); letter-spacing: 0.04em; padding: 2px 6px; border-radius: 999px; background: rgba(140,255,90,0.18); color: var(--lime); border: 1px solid rgba(140,255,90,0.5); }
+.buff.b-rapid, .buff.b-overdrive { background: rgba(255,178,62,0.18); color: var(--amber); border-color: rgba(255,178,62,0.5); }
+.buff.b-hackBoost { background: rgba(255,79,216,0.18); color: var(--pink); border-color: rgba(255,79,216,0.5); }
+.buff.b-speed, .buff.b-overshield { background: rgba(53,232,255,0.16); color: var(--cyan); border-color: rgba(53,232,255,0.5); }

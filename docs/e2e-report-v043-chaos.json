@@ -1,0 +1,60 @@
+{
+  "date": "2026-11-30T16:48:44.634Z",
+  "checks": [
+    {
+      "name": "portal: commander + army teleported to the linked portal",
+      "pass": true,
+      "detail": "1 teleport(s), 55 px from the exit"
+    },
+    {
+      "name": "portal: army intact after teleport",
+      "pass": true,
+      "detail": "24 → 25 robots"
+    },
+    {
+      "name": "portal: arrival notification shown",
+      "pass": true,
+      "detail": "Téléporté avec ton armée !"
+    },
+    {
+      "name": "portal: cooldown active after use",
+      "pass": true,
+      "detail": "13.4 s"
+    },
+    {
+      "name": "crates: 4 rarities + capsule + EMP on the map",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "crates: collected by walking onto them (move-only, no button)",
+      "pass": true,
+      "detail": "6 pickups, 0 left"
+    },
+    {
+      "name": "crates: rewards applied (robots and/or boosts)",
+      "pass": true,
+      "detail": "robots 0 → 7, boosts [0,0,0,191,341]"
+    },
+    {
+      "name": "crates: boost chips with remaining seconds shown in the HUD",
+      "pass": true,
+      "detail": "VITESSE 10s"
+    },
+    {
+      "name": "desktop: same pickups and portals rendered",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "director: first collectible appears within 15–25 s of play",
+      "pass": true,
+      "detail": "21.2 s (wall clock)"
+    },
+    {
+      "name": "no runtime errors",
+      "pass": true,
+      "detail": ""
+    }
+  ]
+}

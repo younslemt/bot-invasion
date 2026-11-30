@@ -13,6 +13,7 @@
 import { CONFIG, DT, secToTicks } from '../shared/config.ts';
 import { angleDiff, dist2 } from '../shared/math.ts';
 import { NEUTRAL, type Player, type Unit } from '../shared/types.ts';
+import { buffActive } from './chaos.ts';
 import type { World } from './world.ts';
 
 export function stepHacking(w: World): void {
@@ -103,7 +104,7 @@ export function hackTimeSec(w: World, p: Player, t: Unit): number {
   const network = Math.min(h.networkStrengthMax, near * h.networkStrengthPer);
   const hpFactor = h.minHpFactor + (1 - h.minHpFactor) * Math.max(0, t.hp / t.maxHp);
   const stunned = w.isStunned(t) ? h.stunnedTargetMult : 1;
-  const overload = w.overload ? CONFIG.match.overloadHackMult : 1;
+  const overload = (w.overload ? CONFIG.match.overloadHackMult : 1) * (buffActive(w, p, 'hackBoost') ? CONFIG.chaos.effects.hackTimeMult : 1);
   return (h.baseTimeSec * CONFIG.classes[t.cls].hackMult * hpFactor * (1 + resist) * (1 + network) * stunned * overload) / power;
 }
 

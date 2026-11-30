@@ -22,6 +22,7 @@ import { applyScenario } from './scenarios.ts';
 import type { NetClient } from './net.ts';
 import { applySnapshot } from '../net/codec.ts';
 import { OnboardingCoach, ONBOARD_STEPS } from './onboarding.ts';
+import { RARITY_COLORS } from './render/renderer.ts';
 import { saveSettings } from './storage.ts';
 import type { Difficulty, PlayerInput } from '../shared/types.ts';
 import { BTN, type MatchSetup, type WireSnapshot } from '../net/protocol.ts';
@@ -79,6 +80,7 @@ export class GameSession {
   private frameMsAvg = 16;
   simMsAvg = 0;
   private shotsFired = 0;
+  private teleportCount = 0;
   private readonly localId: number;
   // ---- online state
   private readonly snapQueue: WireSnapshot[] = [];
@@ -107,6 +109,7 @@ export class GameSession {
         disableSpawning: true,
         disableEvents: true,
       });
+      if (st.portals) this.world.portals = st.portals.map((q, i) => ({ id: i, x: q[0]!, y: q[1]!, exit: q[2]!, pair: q[3]! }));
       o.online.client.handlers.snapshot = (snap) => this.snapQueue.push(snap);
     } else {
       this.localId = 0;
@@ -416,6 +419,13 @@ export class GameSession {
       autoTarget: p.autoTargetId,
       autoTargetPos: p.autoTargetId >= 0 && w.unit(p.autoTargetId) ? [w.unit(p.autoTargetId)!.x, w.unit(p.autoTargetId)!.y] : null,
       coach: this.coach?.current ?? null,
+      portals: w.portals.map((q) => [q.x, q.y, q.exit]),
+      portalId: p.portalId,
+      portalReadyIn: Math.max(0, p.portalReadyAt - w.tick),
+      pickups: w.pickups.map((q) => ({ kind: q.kind, rarity: q.rarity, x: q.x, y: q.y })),
+      buffs: p.buffs.map((t) => Math.max(0, t - w.tick)),
+      pickupsTaken: p.stats.pickups,
+      teleports: this.teleportCount,
       neutralsNear: this.world.units.filter((u) => u.role === 'neutral' && (u.x - c.x) ** 2 + (u.y - c.y) ** 2 < 330 * 330).length,
       weapon: p.weaponOverride,
     };
@@ -638,6 +648,42 @@ export class GameSession {
         case 'eventWon':
           hud?.feedLine(`★ <i style="color:${r.color(e.player)}">${this.nameOf(e.player)}</i>`);
           if (e.player === me) sfx?.play('capture');
+          break;
+        case 'pickupSpawn':
+          if (e.kind === 'crate' && e.rarity >= 2) hud?.feedLine(`<i style="color:${RARITY_COLORS[e.rarity]}">${t(`rar_${e.rarity}` as StringKey)}</i> ${t('crateAppeared')}`);
+          break;
+        case 'pickup': {
+          const col = e.kind === 'crate' ? RARITY_COLORS[e.rarity]! : e.kind === 'capsule' ? '#8CFF5A' : '#7FDBFF';
+          fx.burst(e.x, e.y, col, 18, 220, 2.4, 0.45);
+          fx.ring(e.x, e.y, col, 6, 60, 0.4, 3);
+          const label = t(`rw_${e.reward}` as StringKey);
+          if (e.player === me) {
+            sfx?.play('pickup');
+            fx.text(e.x, e.y - 26, label, col, 18, 1.2);
+            hud?.toast(e.kind === 'crate' ? `${t(`rar_${e.rarity}` as StringKey)} · ${label}` : label, now);
+            this.haptic(20);
+          } else if (e.kind === 'crate' && e.rarity >= 2) hud?.feedLine(`<i style="color:${r.color(e.player)}">${this.nameOf(e.player)}</i> → <i style="color:${col}">${label}</i>`);
+          break;
+        }
+        case 'teleport':
+          fx.ring(e.x, e.y, '#B47CFF', 8, 80, 0.45, 4);
+          fx.ring(e.tx, e.ty, '#3DF5C9', 90, 8, 0.45, 5);
+          fx.burst(e.tx, e.ty, '#FFFFFF', 20, 200, 2.2, 0.4);
+          if (e.player === me) {
+            this.teleportCount++;
+            sfx?.play('dash');
+            r.snapCamera(w);
+            hud?.toast(t('teleported'), now);
+          }
+          break;
+        case 'emp':
+          fx.ring(e.x, e.y, '#7FDBFF', 10, e.r, 0.55, 6);
+          fx.ring(e.x, e.y, '#FFFFFF', 6, e.r * 0.7, 0.4, 2);
+          if (!fx.reduced) for (let k = 0; k < 10; k++) fx.flash(e.x, e.y, (k / 10) * Math.PI * 2, '#7FDBFF', 2.2);
+          if (e.player === me) {
+            sfx?.play('shootEmp');
+            if (e.n > 0) hud?.toast(`${t('empHit')} ×${e.n}`, now);
+          }
           break;
         case 'weaponPickup':
           if (e.player === me) {
