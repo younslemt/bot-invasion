@@ -23,7 +23,7 @@ import type { NetClient } from './net.ts';
 import { applySnapshot } from '../net/codec.ts';
 import { OnboardingCoach, ONBOARD_STEPS } from './onboarding.ts';
 import { saveSettings } from './storage.ts';
-import type { Difficulty } from '../shared/types.ts';
+import type { Difficulty, PlayerInput } from '../shared/types.ts';
 import { BTN, type MatchSetup, type WireSnapshot } from '../net/protocol.ts';
 
 export { AI_ROSTER } from '../shared/roster.ts';
@@ -88,7 +88,7 @@ export class GameSession {
   private lastSendAt = 0;
   private pred: { x: number; y: number; vx: number; vy: number; ok: boolean } = { x: 0, y: 0, vx: 0, vy: 0, ok: false };
   private hist: { seq: number; x: number; y: number }[] = [];
-  private lastInput = { mx: 0, my: 0, ax: 0, ay: 0, fire: false, hack: false, shield: false, dash: false };
+  private lastInput: PlayerInput = { mx: 0, my: 0, ax: 0, ay: 0, fire: false, hack: false, shield: false, dash: false };
   correctionPx = 0;
   private recorder: ReplayRecorder | null = null;
   private replayLog: Replay | null = null;
@@ -132,6 +132,7 @@ export class GameSession {
       });
       if (o.hud) {
         const unlock = (): void => o.sfx?.unlock();
+        this.input.bindFire(o.hud.fireBtn, unlock);
         this.input.bindButton(o.hud.hackBtn, 'hack', unlock);
         this.input.bindButton(o.hud.shieldBtn, 'shield', unlock);
         this.input.bindButton(o.hud.dashBtn, 'dash', unlock);
@@ -172,7 +173,11 @@ export class GameSession {
       let steps = 0;
       const s0 = performance.now();
       while (this.acc >= DT && steps < 4) {
-        if (this.input && !w.players[this.localId]!.isAI) w.setInput(this.localId, quantiseInput({ ...this.input.read(), assist: this.o.settings.aimAssist }));
+        if (this.input && !w.players[this.localId]!.isAI) {
+          const inp = this.input.read();
+          this.lastInput = inp;
+          w.setInput(this.localId, quantiseInput({ ...inp, assist: this.o.settings.aimAssist }));
+        }
         this.recorder?.record(w);
         w.step();
         this.handleEvents(w.events, now);
@@ -253,7 +258,7 @@ export class GameSession {
       this.lastSendAt = now;
       const inp = this.input.read();
       this.lastInput = inp;
-      const b = (inp.fire ? BTN.fire : 0) | (inp.hack ? BTN.hack : 0) | (inp.shield ? BTN.shield : 0) | (inp.dash ? BTN.dash : 0) | (this.o.settings.aimAssist ? BTN.assist : 0);
+      const b = (inp.fire ? BTN.fire : 0) | (inp.hack ? BTN.hack : 0) | (inp.shield ? BTN.shield : 0) | (inp.dash ? BTN.dash : 0) | (this.o.settings.aimAssist ? BTN.assist : 0) | (inp.autoAim ? BTN.autoAim : 0);
       const r = (v: number): number => Math.round(v * 1000) / 1000;
       net.send({ t: 'i', s: ++this.seq, mx: r(inp.mx), my: r(inp.my), ax: r(inp.ax), ay: r(inp.ay), b });
       if (this.pred.ok) {
@@ -407,6 +412,9 @@ export class GameSession {
       aim: p.aimAngle,
       shotsFired: this.shotsFired,
       difficulty: this.world.difficulty,
+      inp: { mx: Math.round(this.lastInput.mx * 100) / 100, my: Math.round(this.lastInput.my * 100) / 100, fire: this.lastInput.fire, autoAim: !!this.lastInput.autoAim, hack: this.lastInput.hack },
+      autoTarget: p.autoTargetId,
+      autoTargetPos: p.autoTargetId >= 0 && w.unit(p.autoTargetId) ? [w.unit(p.autoTargetId)!.x, w.unit(p.autoTargetId)!.y] : null,
       coach: this.coach?.current ?? null,
       neutralsNear: this.world.units.filter((u) => u.role === 'neutral' && (u.x - c.x) ** 2 + (u.y - c.y) ** 2 < 330 * 330).length,
       weapon: p.weaponOverride,

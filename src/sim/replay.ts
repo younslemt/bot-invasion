@@ -33,7 +33,7 @@ export interface Replay {
   hash: string;
 }
 
-const bits = (i: PlayerInput): number => (i.fire ? 1 : 0) | (i.hack ? 2 : 0) | (i.shield ? 4 : 0) | (i.dash ? 8 : 0) | (i.assist ? 16 : 0);
+const bits = (i: PlayerInput): number => (i.fire ? 1 : 0) | (i.hack ? 2 : 0) | (i.shield ? 4 : 0) | (i.dash ? 8 : 0) | (i.assist ? 16 : 0) | (i.autoAim ? 32 : 0);
 
 /** Round to 1/100: inputs are quantised *before* being applied so replays stay compact and exact. */
 export function quantise(v: number): number {
@@ -115,7 +115,7 @@ export class ReplayPlayer {
       if (!row || row[0]! > w.tick) return;
       const b = row[5]!;
       // Recorded values are already sanitised: apply verbatim (re-normalising could flip low bits).
-      p.input = { mx: row[1]!, my: row[2]!, ax: row[3]!, ay: row[4]!, fire: (b & 1) !== 0, hack: (b & 2) !== 0, shield: (b & 4) !== 0, dash: (b & 8) !== 0, assist: (b & 16) !== 0 };
+      p.input = { mx: row[1]!, my: row[2]!, ax: row[3]!, ay: row[4]!, fire: (b & 1) !== 0, hack: (b & 2) !== 0, shield: (b & 4) !== 0, dash: (b & 8) !== 0, assist: (b & 16) !== 0, autoAim: (b & 32) !== 0 };
     });
     w.step();
   }

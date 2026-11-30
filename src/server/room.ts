@@ -203,6 +203,7 @@ export class Room {
         shield: (b & BTN.shield) !== 0,
         dash: (b & BTN.dash) !== 0,
         assist: (m.held & BTN.assist) !== 0,
+        autoAim: (m.held & BTN.autoAim) !== 0,
       });
       m.latch = 0;
     }

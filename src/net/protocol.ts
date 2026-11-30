@@ -11,7 +11,7 @@ export const PROTOCOL_VERSION = 1;
 export const WS_PATH = '/ws';
 
 /** Input buttons bitmask. */
-export const BTN = { fire: 1, hack: 2, shield: 4, dash: 8, assist: 16 } as const;
+export const BTN = { fire: 1, hack: 2, shield: 4, dash: 8, assist: 16, autoAim: 32 } as const;
 
 export type ClientMsg =
   | { t: 'hello'; v: number; name: string; token?: string }

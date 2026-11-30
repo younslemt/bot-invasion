@@ -147,7 +147,7 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       const ax = num(m.ax);
       const ay = num(m.ay);
       if (!Number.isInteger(s) || (s as number) < 0 || mx === null || my === null || ax === null || ay === null) return null;
-      if (!Number.isInteger(m.b) || (m.b as number) < 0 || (m.b as number) > 31) return null;
+      if (!Number.isInteger(m.b) || (m.b as number) < 0 || (m.b as number) > 63) return null;
       return { t: 'i', s: s as number, mx, my, ax, ay, b: m.b as number };
     }
     case 'hello':

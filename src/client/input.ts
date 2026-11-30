@@ -1,9 +1,9 @@
 import type { PlayerInput } from '../shared/types.ts';
 
 export interface InputSettings {
-  /** Aim stick deflection (0..1) beyond which the weapon auto-fires. */
+  /** Kept for compatibility (old aim stick threshold); the FIRE control fires on touch. */
   fireThreshold: number;
-  /** Swap sides: aim on the left, move on the right. */
+  /** Swap sides: fire on the left, move on the right. */
   swapSticks: boolean;
 }
 
@@ -18,14 +18,24 @@ interface Stick {
   knob: HTMLElement;
 }
 
+/** Drag distance (px) from where the thumb landed on FIRE before aiming becomes manual. */
+const MANUAL_AIM_PX = 22;
+/** A quick tap on FIRE still fires for at least this long (ms). */
+const TAP_FIRE_MS = 160;
+
 /**
- * Twin-stick controls.
- *  Touch: left half = floating movement stick (analog), right half = floating
- *  aim stick (auto-fire past a threshold). True multi-touch via pointer ids;
- *  ability buttons sit on top and never start a stick.
- *  Desktop: WASD/ZQSD (physical keys, layout-independent) or arrows to move,
- *  mouse to aim, left click to fire, right click / Q / F to hack,
- *  Space = shield, Shift = dash, Esc/P = pause.
+ * Mobile controls (touch):
+ *  - Movement side (left by default): floating analog stick, its own pointer.
+ *  - Fire side (right): touching FIRE — or anywhere free on that side — fires
+ *    at once. Holding without dragging lets the server aim at the best visible
+ *    enemy in range (auto-aim). Dragging more than a few px from the touch
+ *    point aims manually in that direction. Releasing stops firing.
+ *  - HACK / SHIELD / DASH are buttons with their own pointers.
+ *  Every control tracks its own pointer id, so moving, firing and abilities
+ *  never interrupt each other. Cancel, capture loss, blur and page hide
+ *  release everything (no stuck movement or fire).
+ * Desktop (unchanged): WASD/ZQSD or arrows to move, mouse to aim, left click
+ *  to fire, right click / Q / F to hack, Space = shield, Shift = dash, Esc/P = pause.
  */
 export class InputController {
   private codes = new Set<string>();
@@ -42,6 +52,9 @@ export class InputController {
   private shieldLatch = false;
   private dashLatch = false;
   private usedMouse = false;
+  private fireManual = false;
+  private tapFireUntil = 0;
+  private fireBtn: HTMLElement | null = null;
   private cleanup: (() => void)[] = [];
 
   constructor(
@@ -54,7 +67,7 @@ export class InputController {
     const mk = (el: HTMLElement): Stick => ({ id: null, ox: 0, oy: 0, x: 0, y: 0, mag: 0, el, knob: el.firstElementChild as HTMLElement });
     this.left = mk(sticks.left);
     this.right = mk(sticks.right);
-    const on = <K extends keyof WindowEventMap>(t: Window | HTMLElement, type: K, fn: (e: WindowEventMap[K]) => void, opts?: AddEventListenerOptions): void => {
+    const on = <K extends keyof WindowEventMap>(t: Window | Document | HTMLElement, type: K, fn: (e: WindowEventMap[K]) => void, opts?: AddEventListenerOptions): void => {
       t.addEventListener(type, fn as EventListener, opts);
       this.cleanup.push(() => t.removeEventListener(type, fn as EventListener, opts));
     };
@@ -71,12 +84,14 @@ export class InputController {
       this.codes.add(c);
     });
     on(window, 'keyup', (e) => this.codes.delete(e.code));
-    on(window, 'blur', () => {
-      this.codes.clear();
-      this.mouseFire = false;
-      this.release(this.left);
-      this.release(this.right);
+    // Interruptions: never leave movement or fire stuck.
+    on(window, 'blur', () => this.releaseAll());
+    on(window, 'pagehide', () => this.releaseAll());
+    on(document as unknown as Window, 'visibilitychange' as keyof WindowEventMap, () => {
+      if (document.hidden) this.releaseAll();
     });
+    // No page scroll / zoom while playing.
+    on(document as unknown as Window, 'touchmove', (e) => e.preventDefault(), { passive: false });
 
     on(surface, 'contextmenu', (e) => e.preventDefault());
     on(surface, 'pointerdown', (e) => {
@@ -91,18 +106,8 @@ export class InputController {
       e.preventDefault();
       const leftSide = e.clientX < window.innerWidth / 2;
       const moveSide = this.settings.swapSticks ? !leftSide : leftSide;
-      const st = moveSide ? this.left : this.right;
-      if (st.id !== null) return;
-      st.id = e.pointerId;
-      st.ox = e.clientX;
-      st.oy = e.clientY;
-      st.x = st.y = st.mag = 0;
-      this.show(st, 0, 0);
-      try {
-        surface.setPointerCapture(e.pointerId);
-      } catch {
-        /* ignore */
-      }
+      if (moveSide) this.startStick(this.left, e, surface);
+      else this.startFire(e, surface);
     });
     on(surface, 'pointermove', (e) => {
       if (e.pointerType === 'mouse') {
@@ -111,56 +116,148 @@ export class InputController {
         this.usedMouse = true;
         return;
       }
-      const st = e.pointerId === this.left.id ? this.left : e.pointerId === this.right.id ? this.right : null;
-      if (!st) return;
-      let dx = e.clientX - st.ox;
-      let dy = e.clientY - st.oy;
-      const d = Math.hypot(dx, dy);
-      if (d > this.maxR) {
-        // Drag the base along so direction changes stay responsive.
-        st.ox += (dx / d) * (d - this.maxR);
-        st.oy += (dy / d) * (d - this.maxR);
-        dx = e.clientX - st.ox;
-        dy = e.clientY - st.oy;
-      }
-      const m = Math.min(1, Math.hypot(dx, dy) / this.maxR);
-      const dead = 0.1;
-      const a = Math.atan2(dy, dx);
-      st.mag = m < dead ? 0 : (m - dead) / (1 - dead);
-      st.x = Math.cos(a) * st.mag;
-      st.y = Math.sin(a) * st.mag;
-      this.show(st, dx, dy);
+      this.move(e);
     });
     const end = (e: PointerEvent): void => {
       if (e.pointerType === 'mouse') {
         if (e.button === 0) this.mouseFire = false;
         return;
       }
-      if (e.pointerId === this.left.id) this.release(this.left);
-      if (e.pointerId === this.right.id) this.release(this.right);
+      this.endPointer(e.pointerId);
     };
     on(surface, 'pointerup', end);
     on(surface, 'pointercancel', end);
+    on(surface, 'lostpointercapture', end);
+    // A finger lifted over another element still ends its control.
+    on(window, 'pointerup', end);
+    on(window, 'pointercancel', end);
   }
 
   setSettings(s: InputSettings): void {
     this.settings = s;
   }
 
+  /** True while the fire control is held (or a tap is still firing). */
+  get firing(): boolean {
+    return this.right.id !== null || performance.now() < this.tapFireUntil;
+  }
+
+  private startStick(st: Stick, e: PointerEvent, capture: HTMLElement): void {
+    if (st.id !== null) return;
+    st.id = e.pointerId;
+    st.ox = e.clientX;
+    st.oy = e.clientY;
+    st.x = st.y = st.mag = 0;
+    this.show(st, 0, 0);
+    try {
+      capture.setPointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  private startFire(e: PointerEvent, capture: HTMLElement): void {
+    if (this.right.id !== null) return;
+    this.fireManual = false;
+    this.tapFireUntil = performance.now() + TAP_FIRE_MS;
+    this.startStick(this.right, e, capture);
+    this.fireBtn?.classList.add('held');
+  }
+
+  private move(e: PointerEvent): void {
+    const st = e.pointerId === this.left.id ? this.left : e.pointerId === this.right.id ? this.right : null;
+    if (!st) return;
+    let dx = e.clientX - st.ox;
+    let dy = e.clientY - st.oy;
+    const d = Math.hypot(dx, dy);
+    if (st === this.right && !this.fireManual && d > MANUAL_AIM_PX) this.fireManual = true;
+    if (d > this.maxR) {
+      // Drag the base along so direction changes stay responsive.
+      st.ox += (dx / d) * (d - this.maxR);
+      st.oy += (dy / d) * (d - this.maxR);
+      dx = e.clientX - st.ox;
+      dy = e.clientY - st.oy;
+    }
+    const m = Math.min(1, Math.hypot(dx, dy) / this.maxR);
+    const dead = 0.1;
+    const a = Math.atan2(dy, dx);
+    st.mag = m < dead ? 0 : (m - dead) / (1 - dead);
+    st.x = Math.cos(a) * st.mag;
+    st.y = Math.sin(a) * st.mag;
+    this.show(st, dx, dy);
+  }
+
+  private endPointer(id: number): void {
+    if (id === this.left.id) this.release(this.left);
+    if (id === this.right.id) this.release(this.right);
+  }
+
   private show(st: Stick, dx: number, dy: number): void {
     st.el.style.display = 'block';
     st.el.style.transform = `translate(${st.ox - 60}px, ${st.oy - 60}px)`;
     st.knob.style.transform = `translate(${dx}px, ${dy}px)`;
-    st.el.classList.toggle('firing', st === this.right && st.mag >= this.settings.fireThreshold);
+    if (st === this.right) {
+      st.el.classList.add('firing');
+      st.el.classList.toggle('auto', !this.fireManual);
+    }
   }
 
   private release(st: Stick): void {
     st.id = null;
     st.x = st.y = st.mag = 0;
     st.el.style.display = 'none';
+    if (st === this.right) {
+      this.fireManual = false;
+      this.fireBtn?.classList.remove('held');
+    }
+  }
+
+  private releaseAll(): void {
+    this.codes.clear();
+    this.mouseFire = false;
+    this.hackHeld = this.shieldHeld = this.dashHeld = false;
+    this.tapFireUntil = 0;
+    this.release(this.left);
+    this.release(this.right);
+  }
+
+  /** The big FIRE button: same behaviour as the fire side, anchored on the button. */
+  bindFire(el: HTMLElement, onPress: () => void): void {
+    this.fireBtn = el;
+    const down = (e: PointerEvent): void => {
+      if (e.pointerType === 'mouse') return;
+      e.preventDefault();
+      e.stopPropagation();
+      onPress();
+      this.startFire(e, el);
+    };
+    const move = (e: PointerEvent): void => {
+      if (e.pointerId === this.right.id) {
+        e.stopPropagation();
+        this.move(e);
+      }
+    };
+    const up = (e: PointerEvent): void => {
+      if (e.pointerId === this.right.id) {
+        e.stopPropagation();
+        this.release(this.right);
+      }
+    };
+    const types: [string, EventListener][] = [
+      ['pointerdown', down as EventListener],
+      ['pointermove', move as EventListener],
+      ['pointerup', up as EventListener],
+      ['pointercancel', up as EventListener],
+      ['lostpointercapture', up as EventListener],
+    ];
+    for (const [t, f] of types) el.addEventListener(t, f);
+    this.cleanup.push(() => {
+      for (const [t, f] of types) el.removeEventListener(t, f);
+    });
   }
 
   bindButton(el: HTMLElement, which: 'hack' | 'shield' | 'dash', onPress: () => void): void {
+    let pid: number | null = null;
     const set = (v: boolean): void => {
       if (which === 'hack') this.hackHeld = v;
       else if (which === 'shield') this.shieldHeld = v;
@@ -169,6 +266,8 @@ export class InputController {
     const down = (e: PointerEvent): void => {
       e.preventDefault();
       e.stopPropagation();
+      if (pid !== null) return;
+      pid = e.pointerId;
       set(true);
       if (which === 'hack') this.hackLatch = true;
       else if (which === 'shield') this.shieldLatch = true;
@@ -176,18 +275,20 @@ export class InputController {
       onPress();
     };
     const up = (e: PointerEvent): void => {
+      if (pid !== null && e.pointerId !== pid) return;
       e.stopPropagation();
+      pid = null;
       set(false);
     };
-    el.addEventListener('pointerdown', down);
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', up);
-    el.addEventListener('pointerleave', up);
+    const types: [string, EventListener][] = [
+      ['pointerdown', down as EventListener],
+      ['pointerup', up as EventListener],
+      ['pointercancel', up as EventListener],
+      ['pointerleave', up as EventListener],
+    ];
+    for (const [t, f] of types) el.addEventListener(t, f);
     this.cleanup.push(() => {
-      el.removeEventListener('pointerdown', down);
-      el.removeEventListener('pointerup', up);
-      el.removeEventListener('pointercancel', up);
-      el.removeEventListener('pointerleave', up);
+      for (const [t, f] of types) el.removeEventListener(t, f);
     });
   }
 
@@ -209,10 +310,13 @@ export class InputController {
     let ax = 0;
     let ay = 0;
     let fire = false;
-    if (this.right.id !== null && this.right.mag > 0.05) {
-      ax = this.right.x;
-      ay = this.right.y;
-      fire = this.right.mag >= this.settings.fireThreshold;
+    let autoAim = false;
+    if (this.firing) {
+      fire = true;
+      if (this.right.id !== null && this.fireManual && this.right.mag > 0.05) {
+        ax = this.right.x / this.right.mag;
+        ay = this.right.y / this.right.mag;
+      } else autoAim = true;
     } else if (this.usedMouse && this.mouseX >= 0) {
       const a = this.anchor();
       const dx = this.mouseX - a.x;
@@ -233,6 +337,7 @@ export class InputController {
       hack: this.hackHeld || this.hackLatch || k.has('KeyQ') || k.has('KeyF'),
       shield: this.shieldHeld || this.shieldLatch || k.has('Space'),
       dash: this.dashHeld || this.dashLatch || k.has('ShiftLeft') || k.has('ShiftRight'),
+      autoAim,
     };
     this.hackLatch = this.shieldLatch = this.dashLatch = false;
     return out;

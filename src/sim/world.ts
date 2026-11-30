@@ -24,6 +24,7 @@ import {
   type RankEntry,
   type Unit,
 } from '../shared/types.ts';
+import { autoTarget } from './combat.ts';
 import { computeAIInput, createAIMemory, type AgentBrain, type AIMemory } from '../ai/commander-ai.ts';
 import { DIFFICULTY_PROFILES, PUBLIC_DIFFICULTY, SKILL_PROFILES, type AIProfile, type Difficulty, type SkillLevel } from '../ai/difficulty.ts';
 import { StaticWorld } from './collision.ts';
@@ -218,6 +219,7 @@ export class World {
       chainReadyAt: 0,
       lastDamageTick: -1000,
       lastDamagedBy: -1,
+      autoTargetId: -1,
       formAngle: toCenter,
       formMode: 'explore',
       bounty: false,
@@ -444,6 +446,7 @@ export class World {
       shield: o.shield === true,
       dash: o.dash === true,
       assist: o.assist === true,
+      autoAim: o.autoAim === true,
     };
     return true;
   }
@@ -729,6 +732,14 @@ export class World {
       if (aimMag > 0.15) {
         p.aimAngle = Math.atan2(inp.ay, inp.ax);
         p.lastAimTick = this.tick;
+        p.autoTargetId = -1;
+      } else if (inp.fire && inp.autoAim && !p.isAI) {
+        // Mobile FIRE button held without dragging: aim at the best visible enemy in range.
+        const t = autoTarget(this, p, c);
+        if (t) {
+          p.aimAngle = Math.atan2(t.y - c.y, t.x - c.x);
+          p.lastAimTick = this.tick;
+        }
       }
       if (this.isDashing(p)) {
         c.vx = p.dashX * CONFIG.dash.speed;

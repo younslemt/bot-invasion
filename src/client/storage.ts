@@ -15,6 +15,9 @@ export interface Settings {
   aimAssist: boolean;
   /** Solo difficulty (RECRUIT for new players). */
   difficulty: Difficulty;
+  /** Mobile controls size (0.8–1.3) and opacity (0.4–1). */
+  controlScale: number;
+  controlOpacity: number;
   /** Contextual onboarding: index of the next step; 7 = done or skipped. */
   onboardStep: number;
 }
@@ -67,7 +70,9 @@ export function defaultLang(): Lang {
 }
 
 export function loadSettings(): Settings {
-  const s = read<Settings>(SETTINGS_KEY, { sound: true, volume: 0.7, haptics: true, reducedFx: false, colorblind: false, swapSticks: false, fireThreshold: 0.35, lang: defaultLang(), aimAssist: coarsePointer(), difficulty: DEFAULT_SOLO_DIFFICULTY, onboardStep: 0 });
+  const s = read<Settings>(SETTINGS_KEY, { sound: true, volume: 0.7, haptics: true, reducedFx: false, colorblind: false, swapSticks: false, fireThreshold: 0.35, lang: defaultLang(), aimAssist: coarsePointer(), difficulty: DEFAULT_SOLO_DIFFICULTY, onboardStep: 0, controlScale: 1, controlOpacity: 0.9 });
+  s.controlScale = Math.min(1.3, Math.max(0.8, Number(s.controlScale) || 1));
+  s.controlOpacity = Math.min(1, Math.max(0.4, Number(s.controlOpacity) || 0.9));
   if (!isDifficulty(s.difficulty)) s.difficulty = DEFAULT_SOLO_DIFFICULTY;
   if (!Number.isInteger(s.onboardStep) || s.onboardStep < 0) s.onboardStep = 0;
   return s;

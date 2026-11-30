@@ -191,13 +191,20 @@ button { font-family: inherit; color: inherit; cursor: pointer; border: 0; }
 .board li.me { color: #fff; }
 .board li i { width: 8px; height: 8px; border-radius: 50%; }
 .board li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.abilities { position: absolute; right: calc(16px + var(--sr)); bottom: calc(16px + var(--sb)); width: 210px; height: 200px; pointer-events: none; }
+.abilities { position: absolute; right: calc(12px + var(--sr)); bottom: calc(12px + var(--sb)); width: 236px; height: 214px; pointer-events: none; transform: scale(var(--ctl-scale, 1)); transform-origin: 100% 100%; opacity: var(--ctl-alpha, 0.9); }
 .ab { pointer-events: auto; position: absolute; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; touch-action: none;
   background: radial-gradient(circle at 35% 30%, rgba(255,255,255,0.22), rgba(14,22,44,0.92) 70%); border: 2px solid var(--line); }
-.ab-hack { width: 84px; height: 84px; right: 0; bottom: 96px; border-color: rgba(255,79,216,0.75); box-shadow: 0 0 22px rgba(255,79,216,0.3); }
+.ab-hack { width: 74px; height: 74px; right: 4px; bottom: 132px; border-color: rgba(255,79,216,0.75); box-shadow: 0 0 22px rgba(255,79,216,0.3); }
 .ab-hack .glyph { color: var(--pink); }
-.ab-shield { width: 66px; height: 66px; right: 92px; bottom: 132px; border-color: rgba(255,255,255,0.6); }
-.ab-dash { width: 62px; height: 62px; right: 120px; bottom: 58px; border-color: rgba(53,232,255,0.6); }
+.ab-shield { width: 60px; height: 60px; right: 112px; bottom: 112px; border-color: rgba(255,255,255,0.6); }
+.ab-dash { width: 58px; height: 58px; right: 140px; bottom: 30px; border-color: rgba(53,232,255,0.6); }
+/* FIRE: the largest control, under the right thumb. Hidden with a mouse (desktop keeps click-to-fire). */
+.ab-fire { width: 116px; height: 116px; right: 6px; bottom: 6px; border: 3px solid rgba(255,90,110,0.9); background: radial-gradient(circle at 40% 35%, rgba(255,140,150,0.45), rgba(150,20,40,0.55) 70%); box-shadow: 0 0 26px rgba(255,70,90,0.45); }
+.ab-fire .glyph { font-size: 34px; color: #fff; }
+.ab-fire .name { font-size: 12px; }
+.ab-fire.held { transform: scale(0.94); box-shadow: 0 0 0 4px rgba(255,255,255,0.7), 0 0 34px rgba(255,70,90,0.9); }
+@media (hover: hover) and (pointer: fine) { .ab-fire { display: none; } }
+.stick.aim.auto .knob { opacity: 0.35; }
 .ab-dash .glyph { color: var(--cyan); }
 .ab .glyph { font-size: 26px; line-height: 1; font-weight: 900; position: relative; }
 .ab .name { font-size: 9px; font-weight: 900; letter-spacing: 0.05em; position: relative; }
@@ -230,9 +237,11 @@ button { font-family: inherit; color: inherit; cursor: pointer; border: 0; }
   .feed { top: calc(92px + var(--st)); }
   .army .num { font-size: 22px; }
   .center-msg .big { font-size: 64px; }
-  .ab-hack { width: 76px; height: 76px; bottom: 86px; }
-  .ab-shield { width: 58px; height: 58px; right: 84px; bottom: 118px; }
-  .ab-dash { width: 56px; height: 56px; right: 108px; bottom: 48px; }
+  .abilities { width: 212px; height: 190px; }
+  .ab-fire { width: 104px; height: 104px; }
+  .ab-hack { width: 66px; height: 66px; bottom: 118px; }
+  .ab-shield { width: 54px; height: 54px; right: 100px; bottom: 100px; }
+  .ab-dash { width: 52px; height: 52px; right: 124px; bottom: 26px; }
   .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .stat b { font-size: 17px; }
   .howto li { padding: 7px 11px; font-size: 13px; }

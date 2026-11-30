@@ -65,6 +65,33 @@ function allocProjectile(w: World): World['projectiles'][number] | null {
 }
 
 /**
+ * Auto-aim for the mobile FIRE button: the closest valid enemy (commander
+ * slightly preferred, damaged robots preferred) within weapon range and line
+ * of sight — never through buildings. Sticky: keeps its target while valid
+ * unless another is clearly better, so the turret doesn't jitter.
+ */
+export function autoTarget(w: World, p: Player, c: Unit): Unit | null {
+  const range = CONFIG.weapons[w.weaponsOf(p)[0] ?? 'pulse'].range;
+  const score = (u: Unit): number => Math.sqrt(dist2(c.x, c.y, u.x, u.y)) - (u.role === 'commander' ? 60 : 0) - (1 - u.hp / u.maxHp) * 50;
+  const valid = (u: Unit | undefined): u is Unit =>
+    !!u && u.active && u.owner !== NEUTRAL && u.owner !== p.id && u.role !== 'dead' && u.role !== 'neutral' && dist2(c.x, c.y, u.x, u.y) <= range * range && !w.isShielded(w.players[u.owner]!) && w.statics.lineOfSight(c.x, c.y, u.x, u.y);
+  const cur = p.autoTargetId >= 0 ? w.unit(p.autoTargetId) : undefined;
+  let best: Unit | null = valid(cur) ? cur : null;
+  let bs = best ? score(best) - 40 : Infinity;
+  w.grid.query(c.x, c.y, range, (u) => {
+    if (u === best || !valid(u)) return;
+    const s = score(u);
+    if (s < bs) {
+      bs = s;
+      best = u;
+    }
+  });
+  const b = best as Unit | null;
+  p.autoTargetId = b ? b.id : -1;
+  return b;
+}
+
+/**
  * Soft aim assist for touch screens. Identical rule for every commander whose
  * player enabled it (AIs never do): within a narrow cone around the aim, the
  * shot bends PART of the way toward the nearest visible enemy. It never fires

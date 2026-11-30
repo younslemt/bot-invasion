@@ -72,6 +72,8 @@ export interface PlayerInput {
   dash: boolean;
   /** Optional soft aim assist (same rule for every human who enables it). */
   assist?: boolean;
+  /** Mobile FIRE button without a drag: the server aims at the best visible enemy in range. */
+  autoAim?: boolean;
 }
 
 export interface PlayerStats {
@@ -139,6 +141,8 @@ export interface Player {
   lastDamagedBy: number;
   /** Seat originally taken by a human (stays true while an AI substitutes after a disconnect). */
   humanSeat: boolean;
+  /** Current auto-aim target (sticky while valid), −1 none. */
+  autoTargetId: number;
   /** Smoothed formation heading. */
   formAngle: number;
   formMode: FormationMode;

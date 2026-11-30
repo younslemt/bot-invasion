@@ -66,6 +66,8 @@ export class App {
     setLang(this.settings.lang);
     this.sfx.enabled = this.settings.sound;
     this.sfx.setVolume(this.settings.volume);
+    root.style.setProperty('--ctl-scale', String(this.settings.controlScale));
+    root.style.setProperty('--ctl-alpha', String(this.settings.controlOpacity));
     this.profile = loadProfile();
 
     this.canvas = document.createElement('canvas');
@@ -555,7 +557,9 @@ export class App {
           ${tog('sound', 'sound')}
           <label class="toggle"><span>${t('volume')}</span><input type="range" min="0" max="100" value="${Math.round(s.volume * 100)}" data-r="volume" /></label>
           ${tog('aimAssist', 'aimAssist')}<p class="help">${t('aimAssistHelp')}</p>${tog('haptics', 'haptics')}${tog('reducedFx', 'reducedFx')}${tog('colorblind', 'colorblind')}${tog('swapSticks', 'swapSticks')}
-          <label class="toggle"><span>${t('fireThreshold')} <b class="thr">${Math.round(s.fireThreshold * 100)}%</b></span><input type="range" min="15" max="80" value="${Math.round(s.fireThreshold * 100)}" data-r="fireThreshold" /></label>
+          <p class="help">${t('ctlHelp')}</p>
+          <label class="toggle"><span>${t('controlScale')} <b class="csv">${Math.round(s.controlScale * 100)}%</b></span><input type="range" min="80" max="130" value="${Math.round(s.controlScale * 100)}" data-r="controlScale" /></label>
+          <label class="toggle"><span>${t('controlOpacity')} <b class="cov">${Math.round(s.controlOpacity * 100)}%</b></span><input type="range" min="40" max="100" value="${Math.round(s.controlOpacity * 100)}" data-r="controlOpacity" /></label>
           ${analytics.available ? `<label class="toggle"><span>${t('statsSetting')}${servedByGameServer() ? ` · <a class="legal" href="/privacy.html" target="_blank" rel="noopener">${t('privacy')}</a>` : ''}</span><input type="checkbox" data-stats="1" ${analytics.consent === 'yes' ? 'checked' : ''}/><i></i></label>` : ''}
           <div class="toggle"><span>${t('language')}</span><div class="seg"><button data-lang="fr" class="${s.lang === 'fr' ? 'on' : ''}">FR</button><button data-lang="en" class="${s.lang === 'en' ? 'on' : ''}">EN</button></div></div>
           <p class="help">${t('controlsHelp')}</p>
@@ -574,9 +578,12 @@ export class App {
       inp.addEventListener('input', () => {
         const v = Number(inp.value) / 100;
         if (inp.dataset.r === 'volume') this.settings.volume = v;
-        else {
-          this.settings.fireThreshold = v;
-          this.screen.querySelector('.thr')!.textContent = `${inp.value}%`;
+        else if (inp.dataset.r === 'controlScale') {
+          this.settings.controlScale = v;
+          this.screen.querySelector('.csv')!.textContent = `${inp.value}%`;
+        } else if (inp.dataset.r === 'controlOpacity') {
+          this.settings.controlOpacity = v;
+          this.screen.querySelector('.cov')!.textContent = `${inp.value}%`;
         }
         this.applySettings(false);
       }),
@@ -1023,6 +1030,8 @@ export class App {
     this.sfx.enabled = this.settings.sound;
     this.sfx.setVolume(this.settings.volume);
     this.root.classList.toggle('reduced', this.settings.reducedFx);
+    this.root.style.setProperty('--ctl-scale', String(this.settings.controlScale));
+    this.root.style.setProperty('--ctl-alpha', String(this.settings.controlOpacity));
     if (restartDemo) this.startDemo();
   }
 }

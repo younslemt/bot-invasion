@@ -23,6 +23,7 @@ const EV_KEYS: Record<ArenaEventType, [StringKey, StringKey]> = {
 export class Hud {
   readonly root: HTMLDivElement;
   readonly pauseBtn: HTMLButtonElement;
+  readonly fireBtn: HTMLButtonElement;
   readonly hackBtn: HTMLButtonElement;
   readonly shieldBtn: HTMLButtonElement;
   readonly dashBtn: HTMLButtonElement;
@@ -93,10 +94,12 @@ export class Hud {
     const ab = el('div', 'abilities');
     const btn = (cls: string, glyph: string, name: string, cost: number): HTMLButtonElement =>
       el('button', `ab ${cls}`, `<div class="cd"></div><span class="glyph">${glyph}</span><span class="name">${name}</span><span class="cost">⚡${cost}</span>`);
+    this.fireBtn = el('button', 'ab ab-fire', `<span class="glyph">✦</span><span class="name">${t('fire')}</span>`);
+    this.fireBtn.setAttribute('aria-label', t('fire'));
     this.hackBtn = btn('ab-hack', '⌁', t('hack'), CONFIG.hack.cost);
     this.shieldBtn = btn('ab-shield', '⬡', t('shield'), CONFIG.shield.cost);
     this.dashBtn = btn('ab-dash', '»', t('dash'), CONFIG.dash.cost);
-    ab.append(this.dashBtn, this.shieldBtn, this.hackBtn);
+    ab.append(this.dashBtn, this.shieldBtn, this.hackBtn, this.fireBtn);
 
     this.center = el('div', 'center-msg');
     this.toastEl = el('div', 'toast');
