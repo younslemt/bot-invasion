@@ -8,7 +8,7 @@
  * A 3-minute match weighs a few dozen KB; clips are rendered on the
  * player's own device only when they ask for one.
  */
-import type { PersonalityKind, PlayerInput } from '../shared/types.ts';
+import type { Difficulty, PersonalityKind, PlayerInput } from '../shared/types.ts';
 import { World } from './world.ts';
 
 export const REPLAY_VERSION = 1;
@@ -18,6 +18,8 @@ export interface ReplaySetup {
   players: { name: string; isAI: boolean; personality: PersonalityKind }[];
   durationSec: number;
   countdownSec: number;
+  /** Absent in replays recorded before v0.4.2 (= COMMANDER). */
+  difficulty?: Difficulty;
 }
 
 export interface Replay {
@@ -31,7 +33,7 @@ export interface Replay {
   hash: string;
 }
 
-const bits = (i: PlayerInput): number => (i.fire ? 1 : 0) | (i.hack ? 2 : 0) | (i.shield ? 4 : 0) | (i.dash ? 8 : 0);
+const bits = (i: PlayerInput): number => (i.fire ? 1 : 0) | (i.hack ? 2 : 0) | (i.shield ? 4 : 0) | (i.dash ? 8 : 0) | (i.assist ? 16 : 0);
 
 /** Round to 1/100: inputs are quantised *before* being applied so replays stay compact and exact. */
 export function quantise(v: number): number {
@@ -88,7 +90,7 @@ export class ReplayPlayer {
 
   constructor(readonly replay: Replay) {
     const s = replay.setup;
-    this.world = new World({ seed: s.seed, players: s.players.map((p) => ({ ...p })), durationSec: s.durationSec, countdownSec: s.countdownSec });
+    this.world = new World({ seed: s.seed, players: s.players.map((p) => ({ ...p })), durationSec: s.durationSec, countdownSec: s.countdownSec, difficulty: s.difficulty });
     this.cursor = replay.inputs.map(() => 0);
   }
 
@@ -113,7 +115,7 @@ export class ReplayPlayer {
       if (!row || row[0]! > w.tick) return;
       const b = row[5]!;
       // Recorded values are already sanitised: apply verbatim (re-normalising could flip low bits).
-      p.input = { mx: row[1]!, my: row[2]!, ax: row[3]!, ay: row[4]!, fire: (b & 1) !== 0, hack: (b & 2) !== 0, shield: (b & 4) !== 0, dash: (b & 8) !== 0 };
+      p.input = { mx: row[1]!, my: row[2]!, ax: row[3]!, ay: row[4]!, fire: (b & 1) !== 0, hack: (b & 2) !== 0, shield: (b & 4) !== 0, dash: (b & 8) !== 0, assist: (b & 16) !== 0 };
     });
     w.step();
   }

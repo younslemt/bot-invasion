@@ -15,6 +15,8 @@ import { analytics } from '../analytics.ts';
 import type { Replay } from '../../sim/replay.ts';
 import { dailyChallenge, dailyScore, isDailyDate, todayUtc, type DailyChallenge } from '../../shared/daily.ts';
 import { LabScreen } from '../lab.ts';
+import { DIFFICULTIES, isDifficulty, nextDifficulty, PUBLIC_DIFFICULTY } from '../../ai/difficulty.ts';
+import type { Difficulty } from '../../shared/types.ts';
 import { caption, downloadClip, hostDownloads, recordClip, scanHighlights, shareClip, type ClipResult } from '../clip.ts';
 
 type ScreenName = 'splash' | 'menu' | 'matchmaking' | 'game' | 'results' | 'collection' | 'profile' | 'settings' | 'online' | 'lobby' | 'daily' | 'lab';
@@ -49,6 +51,7 @@ export class App {
   private netNotice = '';
   private lastWasOnline = false;
   private dailyMode = false;
+  private lastSoloDifficulty: Difficulty = 'recruit';
   private daily: DailyChallenge | null = null;
   private lastReplay: Replay | null = null;
   private lastMe = 0;
@@ -255,6 +258,8 @@ export class App {
          <div class="menu-left">
            <h1 class="logo small"><span>BOT</span><span>INVASION</span></h1>
            <p class="tagline">${t('tagline')}</p>
+           <div class="diff-row" role="radiogroup" aria-label="${t('difficulty')}">${DIFFICULTIES.map((d) => `<button class="diff ${d === this.settings.difficulty ? 'on' : ''}" data-diff="${d}" role="radio" aria-checked="${d === this.settings.difficulty}" title="${t(`diffd_${d}` as StringKey)}">${t(`diff_${d}` as StringKey)}</button>`).join('')}</div>
+           <p class="diff-desc">${t(`diffd_${this.settings.difficulty}` as StringKey)}</p>
            <div class="btn-row">
              <button class="play-btn" data-go="play">${t('play')}</button>
              <button class="online-btn" data-go="online">${t('online')}</button>
@@ -284,6 +289,19 @@ export class App {
     this.on('[data-go="install"]', () => void promptInstall().then(() => this.goMenu()));
     this.on('[data-go="ios-install"]', () => this.flash(t('iosInstall')));
     this.maybeAskConsent();
+    this.screen.querySelectorAll<HTMLButtonElement>('[data-diff]').forEach((b) =>
+      b.addEventListener('click', () => {
+        this.sfx.play('click');
+        this.settings.difficulty = b.dataset.diff as Difficulty;
+        saveSettings(this.settings);
+        this.screen.querySelectorAll<HTMLButtonElement>('[data-diff]').forEach((o) => {
+          o.classList.toggle('on', o === b);
+          o.setAttribute('aria-checked', String(o === b));
+        });
+        const desc = this.screen.querySelector('.diff-desc');
+        if (desc) desc.textContent = t(`diffd_${this.settings.difficulty}` as StringKey);
+      }),
+    );
     this.on('[data-go="play"]', () => {
       this.dailyMode = false;
       this.goMatchmaking();
@@ -322,7 +340,8 @@ export class App {
   }
 
   startMatch(): void {
-    analytics.track('match_start', { mode: this.dailyMode ? 'daily' : 'solo' });
+    this.lastSoloDifficulty = isDifficulty(this.params.get('difficulty')) ? (this.params.get('difficulty') as Difficulty) : this.settings.difficulty;
+    analytics.track('match_start', { mode: this.dailyMode ? 'daily' : 'solo', diff: this.dailyMode ? PUBLIC_DIFFICULTY : this.lastSoloDifficulty });
     if (this.dailyMode) analytics.track('daily_played', { obj: this.daily?.objective ?? '' });
     this.stopDemo();
     this.set('game', '');
@@ -347,6 +366,7 @@ export class App {
       sfx: this.sfx,
       debug: this.params.get('debug') === '1',
       scenario: this.params.get('scenario'),
+      difficulty: this.dailyMode ? PUBLIC_DIFFICULTY : this.lastSoloDifficulty,
       onEnd: (r) => this.showResults(r),
       onPauseRequest: () => (this.session?.paused ? this.closePause() : this.openPause()),
     });
@@ -397,6 +417,9 @@ export class App {
     this.touchLayer.classList.add('hidden');
     this.startDemo();
 
+    const playedDiff: Difficulty | null = this.lastWasOnline || this.dailyMode ? null : this.lastSoloDifficulty;
+    const nextD = playedDiff && r.localRank === 1 ? nextDifficulty(playedDiff) : null;
+    const diffHtml = playedDiff ? `<p class="res-diff">🤖 ${t(`diff_${playedDiff}` as StringKey)}${nextD ? ` · <button class="sec-btn small" data-go="nextdiff">${t('nextDiff').replace('{d}', t(`diff_${nextD}` as StringKey))}</button>` : ''}</p>` : '';
     let dailyHtml = '';
     const daily = this.dailyMode && this.daily ? this.daily : null;
     let dailyPts = 0;
@@ -430,7 +453,7 @@ export class App {
             ${stat('destroyedStat', r.stats.destroyed)}${stat('buildings', r.stats.buildingsCaptured)}${stat('eventsWon', r.stats.eventsWon)}
             ${stat('topTier', CONFIG.tiers[r.stats.highestTier]!.name)}${stat('kills', r.stats.kills)}
           </div>
-          ${dailyHtml}
+          ${diffHtml}${dailyHtml}
           <div class="rewards">
             <div class="xp-line"><b>+${xp} ${t('xp')}</b><span>${t('level')} ${after.level}${after.level > before.level ? ' ▲' : ''}</span></div>
             <div class="xp-bar"><div class="xp-fill" style="width:${(after.into / after.need) * 100}%"></div></div>
@@ -450,6 +473,13 @@ export class App {
       this.net?.send({ t: 'rematch' });
     });
     this.on('[data-go="moments"]', () => void this.showMoments());
+    if (nextD)
+      this.on('[data-go="nextdiff"]', () => {
+        this.settings.difficulty = nextD;
+        saveSettings(this.settings);
+        this.dailyMode = false;
+        this.goMatchmaking();
+      });
     if (daily) this.on('[data-go="dshare"]', () => void this.shareText(t('dailyText').replace('{s}', String(dailyPts)), `${location.origin}${location.pathname}?daily=${daily.date}`));
     this.on('[data-go="again"]', () => (wasOnline ? this.showOnline() : daily ? this.showDaily(daily.date) : this.goMatchmaking()));
     this.on('[data-go="menu"]', () => this.goMenu());
@@ -515,7 +545,7 @@ export class App {
 
   private showSettings(): void {
     const s = this.settings;
-    const tog = (key: 'sound' | 'haptics' | 'reducedFx' | 'colorblind' | 'swapSticks', label: StringKey): string =>
+    const tog = (key: 'sound' | 'haptics' | 'reducedFx' | 'colorblind' | 'swapSticks' | 'aimAssist', label: StringKey): string =>
       `<label class="toggle"><span>${t(label)}</span><input type="checkbox" data-k="${key}" ${s[key] ? 'checked' : ''}/><i></i></label>`;
     this.set(
       'settings',
@@ -524,7 +554,7 @@ export class App {
         <div class="settings">
           ${tog('sound', 'sound')}
           <label class="toggle"><span>${t('volume')}</span><input type="range" min="0" max="100" value="${Math.round(s.volume * 100)}" data-r="volume" /></label>
-          ${tog('haptics', 'haptics')}${tog('reducedFx', 'reducedFx')}${tog('colorblind', 'colorblind')}${tog('swapSticks', 'swapSticks')}
+          ${tog('aimAssist', 'aimAssist')}<p class="help">${t('aimAssistHelp')}</p>${tog('haptics', 'haptics')}${tog('reducedFx', 'reducedFx')}${tog('colorblind', 'colorblind')}${tog('swapSticks', 'swapSticks')}
           <label class="toggle"><span>${t('fireThreshold')} <b class="thr">${Math.round(s.fireThreshold * 100)}%</b></span><input type="range" min="15" max="80" value="${Math.round(s.fireThreshold * 100)}" data-r="fireThreshold" /></label>
           ${analytics.available ? `<label class="toggle"><span>${t('statsSetting')}${servedByGameServer() ? ` · <a class="legal" href="/privacy.html" target="_blank" rel="noopener">${t('privacy')}</a>` : ''}</span><input type="checkbox" data-stats="1" ${analytics.consent === 'yes' ? 'checked' : ''}/><i></i></label>` : ''}
           <div class="toggle"><span>${t('language')}</span><div class="seg"><button data-lang="fr" class="${s.lang === 'fr' ? 'on' : ''}">FR</button><button data-lang="en" class="${s.lang === 'en' ? 'on' : ''}">EN</button></div></div>
@@ -535,7 +565,7 @@ export class App {
     this.screen.querySelector<HTMLInputElement>('[data-stats]')?.addEventListener('change', (e) => analytics.setConsent((e.target as HTMLInputElement).checked ? 'yes' : 'no'));
     this.screen.querySelectorAll<HTMLInputElement>('input[type=checkbox][data-k]').forEach((inp) =>
       inp.addEventListener('change', () => {
-        const k = inp.dataset.k as 'sound' | 'haptics' | 'reducedFx' | 'colorblind' | 'swapSticks';
+        const k = inp.dataset.k as 'sound' | 'haptics' | 'reducedFx' | 'colorblind' | 'swapSticks' | 'aimAssist';
         this.settings[k] = inp.checked;
         this.applySettings(k === 'colorblind' || k === 'reducedFx');
       }),
@@ -734,7 +764,7 @@ export class App {
         <div class="opts">
           <button class="opt go" data-o="quick"><b>${t('quickOnline')}</b><span>${t('quickOnlineSub')}</span></button>
           <div class="opt"><b>${t('createRoom')}</b><span>${t('createRoomSub')}</span>
-            <div class="row"><label class="netstate">${t('seats')} <select class="cap">${[2, 3, 4, 5, 6, 7, 8].map((n) => `<option ${n === 5 ? 'selected' : ''}>${n}</option>`).join('')}</select></label><button class="sec-btn" data-o="create">${t('createRoom')}</button></div></div>
+            <div class="row"><label class="netstate">${t('seats')} <select class="cap">${[2, 3, 4, 5, 6, 7, 8].map((n) => `<option ${n === 5 ? 'selected' : ''}>${n}</option>`).join('')}</select></label><label class="netstate">${t('difficulty')} <select class="rdiff">${DIFFICULTIES.map((d) => `<option value="${d}" ${d === PUBLIC_DIFFICULTY ? 'selected' : ''}>${t(`diff_${d}` as StringKey)}</option>`).join('')}</select></label><button class="sec-btn" data-o="create">${t('createRoom')}</button></div></div>
           <div class="opt"><b>${t('joinRoom')}</b><div class="row"><input class="code" maxlength="4" placeholder="${t('roomCode')}" /><button class="sec-btn" data-o="join">${t('joinRoom')}</button></div></div>
         </div>
       </div>`,
@@ -763,7 +793,8 @@ export class App {
     this.on('[data-o="create"]', () => {
       saveSrv();
       const cap = Number(this.screen.querySelector<HTMLSelectElement>('.cap')?.value ?? 5);
-      this.netAction({ t: 'create', cap });
+      const d = this.screen.querySelector<HTMLSelectElement>('.rdiff')?.value;
+      this.netAction({ t: 'create', cap, ...(isDifficulty(d) ? { difficulty: d } : {}) });
     });
     this.on('[data-o="join"]', () => {
       saveSrv();
@@ -792,7 +823,7 @@ export class App {
     this.set(
       'lobby',
       `<div class="lobby">
-        <div class="codebox"><span>${t('lobbyTitle')}</span><b>${m.code}</b><span class="netstate">${t('shareCode')}</span>
+        <div class="codebox"><span>${t('lobbyTitle')}</span><b>${m.code}</b><span class="netstate">${t('shareCode')}</span><span class="netstate">🤖 ${t('difficulty')} : <b>${t(`diff_${m.difficulty ?? PUBLIC_DIFFICULTY}` as StringKey)}</b></span>
           <div class="acts" style="justify-content:center"><button class="sec-btn" data-l="share">🔗 ${t('shareLink')}</button></div></div>
         <div><ol>${rows.join('')}</ol>
           <div class="acts">${m.host ? `<button class="play-btn" data-l="start">${t('startNow')}</button>` : ''}<span class="netstate">${when}</span><button class="sec-btn" data-l="leave">${t('leave')}</button></div></div>

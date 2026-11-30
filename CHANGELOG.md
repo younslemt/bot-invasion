@@ -2,6 +2,19 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · versions [SemVer](https://semver.org/lang/fr/).
 
+## [0.4.2-beta] — 2026-11-30 — équilibrage et prise en main (branche de test, non déployée)
+### Ajouté
+- 4 difficultés solo / salles privées : RECRUE (défaut), COMMANDANT, TITAN, OMEGA — seules la décision et l'exécution des IA changent (réaction, visée, anticipation, agressivité, piratage, perception, erreurs, protection de départ, pression sur le leader). Multijoueur public : COMMANDANT imposé par le serveur.
+- Protection de départ (30 s en RECRUE, 10 s en COMMANDANT) avec riposte autorisée si le joueur attaque ; robots neutres posés devant le joueur (10 en RECRUE, 4 en COMMANDANT).
+- Aide à la visée douce optionnelle (même règle pour tous, appliquée par le serveur, rejouée dans les replays) ; piratage sans viser.
+- Repères de piratage : robots piratables entourés, réticule sur la cible du bouton HACK, bouton qui pulse.
+- Prise en main contextuelle en 7 étapes, passable.
+- Choix de la difficulté au menu, dans la création de salle privée, rappel sur l'écran de résultats + proposition du niveau suivant après une victoire.
+- `scripts/balance.mts` (simulations par difficulté × niveau de joueur), `scripts/balance-legacy.mts` (référence v0.4.1), `npm run e2e:gameplay`, 9 tests.
+### Modifié
+- Protocole : bit d'entrée `assist` (16), champ `difficulty` (création de salle, lobby, configuration de match) — rétrocompatible.
+- AI Lab : banc d'essai en exécution TITAN pour tous les agents.
+
 ## [0.4.1-beta] — 2026-11-30 — préparation de la bêta publique
 ### Ajouté
 - Configuration de production par variables d’environnement (`.env.example`), limites de capacité configurables (défauts mesurés : 12 salles, 100 connexions par instance), message « serveur complet / indisponible » côté joueur.

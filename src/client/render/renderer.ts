@@ -9,7 +9,7 @@ import { CONFIG, type UnitClass } from '../../shared/config.ts';
 import { angleDiff } from '../../shared/math.ts';
 import { NEUTRAL, type Player, type Unit } from '../../shared/types.ts';
 import type { World } from '../../sim/world.ts';
-import { hackRange } from '../../sim/hacking.ts';
+import { hackRange, isHackable, pickHackTarget } from '../../sim/hacking.ts';
 import { CityArt, PARALLAX } from './city.ts';
 import type { Fx } from './fx.ts';
 import { PLAYER_COLORS, PLAYER_COLORS_CB, PLAYER_GLYPHS, rgba, shade } from './palette.ts';
@@ -82,6 +82,10 @@ export class Renderer {
 
   /** Fixed logical size (offscreen clip rendering); null = follow the canvas element. */
   fixedSize: { w: number; h: number } | null = null;
+  /** True when the local player could steal a robot right now (HUD glow). */
+  hackTargetAvailable = false;
+  /** Current onboarding step (stronger hacking cues during the HACK step). */
+  coachStep: string | null = null;
   /** Extra zoom (vertical clips frame the action closer). */
   zoomMul = 1;
 
@@ -565,14 +569,54 @@ export class Renderer {
     }
 
     // ---- local hack range hint + aim line
+    this.hackTargetAvailable = false;
     const me = world.players[this.opts.localId];
     if (me && me.alive && !this.opts.demo) {
       const [cx, cy] = this.lerpPos(world.core(me), alpha);
-      ctx.strokeStyle = rgba(this.color(me.id), 0.16);
-      ctx.lineWidth = 1.5;
+      // Hacking readability: which enemy robots can be hacked right now, and which one HACK will take.
+      const hRange = hackRange(world, me);
+      const hackReady = me.hackTarget < 0 && world.tick >= me.hackReadyAt && me.energy >= CONFIG.hack.cost;
+      const mc = world.core(me);
+      let hackables = 0;
+      if (hackReady) {
+        const pulse = 0.55 + 0.25 * Math.sin(world.tick * 0.35);
+        for (const u of world.units) {
+          if (hackables >= 12 || !u.active || (u.role !== 'follower' && u.cls !== 'golden')) continue;
+          if ((u.x - mc.x) ** 2 + (u.y - mc.y) ** 2 > hRange * hRange || !isHackable(world, me, u)) continue;
+          if (!world.statics.lineOfSight(mc.x, mc.y, u.x, u.y)) continue;
+          hackables++;
+          const [ux, uy] = this.lerpPos(u, alpha);
+          ctx.strokeStyle = `rgba(255,255,255,${(0.35 * pulse).toFixed(3)})`;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(ux, uy, u.radius * VIS + 7, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        const best = hackables ? pickHackTarget(world, me) : null;
+        if (best) {
+          const [bx, by] = this.lerpPos(best, alpha);
+          const r = best.radius * VIS + 11 + 2 * Math.sin(world.tick * 0.4);
+          ctx.strokeStyle = this.color(me.id);
+          ctx.lineWidth = 3;
+          for (let k = 0; k < 4; k++) {
+            const a0 = k * (Math.PI / 2) + Math.PI / 4 + world.tick * 0.04;
+            ctx.beginPath();
+            ctx.arc(bx, by, r, a0 - 0.35, a0 + 0.35);
+            ctx.stroke();
+          }
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = '700 13px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('⌁', bx, by - r - 5);
+        }
+      }
+      this.hackTargetAvailable = hackables > 0;
+      const strong = hackables > 0 || this.coachStep === 'hack';
+      ctx.strokeStyle = rgba(this.color(me.id), strong ? 0.34 : 0.16);
+      ctx.lineWidth = strong ? 2 : 1.5;
       ctx.setLineDash([4, 8]);
       ctx.beginPath();
-      ctx.arc(cx, cy, hackRange(world, me), 0, Math.PI * 2);
+      ctx.arc(cx, cy, hRange, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
       if (world.tick - me.lastAimTick < 10) {

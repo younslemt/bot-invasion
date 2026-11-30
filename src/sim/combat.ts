@@ -64,6 +64,32 @@ function allocProjectile(w: World): World['projectiles'][number] | null {
   return null;
 }
 
+/**
+ * Soft aim assist for touch screens. Identical rule for every commander whose
+ * player enabled it (AIs never do): within a narrow cone around the aim, the
+ * shot bends PART of the way toward the nearest visible enemy. It never fires
+ * by itself and never reaches targets outside the cone, so aiming still matters.
+ */
+export function assistedAngle(w: World, p: Player, c: Unit, angle: number, range: number): number {
+  const A = CONFIG.aimAssist;
+  let best: Unit | null = null;
+  let bs = Infinity;
+  w.grid.query(c.x, c.y, range, (u, d2) => {
+    if (!u.active || u.owner === NEUTRAL || u.owner === p.id || u.role === 'dead' || u.role === 'neutral') return;
+    const da = Math.abs(angleDiff(angle, Math.atan2(u.y - c.y, u.x - c.x)));
+    if (da > A.coneRad) return;
+    const s = da * 400 + Math.sqrt(d2) * 0.3 - (u.role === 'commander' ? 40 : 0);
+    if (s < bs && w.statics.lineOfSight(c.x, c.y, u.x, u.y)) {
+      bs = s;
+      best = u;
+    }
+  });
+  const b = best as Unit | null;
+  if (!b) return angle;
+  const target = Math.atan2(b.y - c.y, b.x - c.x);
+  return angle + angleDiff(angle, target) * A.strength;
+}
+
 function commanderFire(w: World): void {
   for (const p of w.players) {
     if (!p.alive || !p.input.fire || p.hackTarget >= 0) continue;
@@ -73,7 +99,8 @@ function commanderFire(w: World): void {
     for (const wid of w.weaponsOf(p)) {
       const ready = p.weaponReady[wid] ?? 0;
       if (w.tick < ready) continue;
-      fireWeapon(w, p.id, c, wid, p.aimAngle, mult);
+      const angle = p.input.assist && !p.isAI ? assistedAngle(w, p, c, p.aimAngle, CONFIG.weapons[wid].range) : p.aimAngle;
+      fireWeapon(w, p.id, c, wid, angle, mult);
       p.weaponReady[wid] = w.tick + Math.max(1, secToTicks(CONFIG.weapons[wid].cooldownSec));
       p.lastFireTick = w.tick;
     }
@@ -122,6 +149,7 @@ function unitBehaviours(w: World): void {
           let bs = Infinity;
           w.grid.query(u.x, u.y, range, (t) => {
             if (!t.active || t.owner === NEUTRAL || t.owner === p.id || t.role === 'dead') return;
+            if (w.graceProtects(p, t.owner)) return;
             const sc = targetScore(w, u, t, p);
             if (sc < bs && w.statics.lineOfSight(u.x, u.y, t.x, t.y)) {
               bs = sc;
@@ -202,6 +230,7 @@ export function damageUnit(w: World, t: Unit, amount: number, by: number): boole
   if (by >= 0) w.players[by]!.stats.damageDealt += dmg;
   if (t.role === 'commander') {
     op.lastDamageTick = w.tick;
+    op.lastDamagedBy = by;
     if (op.hackTarget >= 0) interruptHack(w, op, dmg / t.maxHp);
   }
   if (t.hp <= 0) {

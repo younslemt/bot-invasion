@@ -70,6 +70,8 @@ export interface PlayerInput {
   hack: boolean;
   shield: boolean;
   dash: boolean;
+  /** Optional soft aim assist (same rule for every human who enables it). */
+  assist?: boolean;
 }
 
 export interface PlayerStats {
@@ -89,6 +91,9 @@ export interface PlayerStats {
 }
 
 export type PersonalityKind = 'aggressive' | 'opportunist' | 'expansionist' | 'defender' | 'hacker';
+
+/** Solo / private-room AI difficulty (decision-making only; never stats). */
+export type Difficulty = 'recruit' | 'commander' | 'titan' | 'omega';
 
 export interface Player {
   id: number;
@@ -130,6 +135,10 @@ export interface Player {
   hackReadyAt: number;
   chainReadyAt: number;
   lastDamageTick: number;
+  /** Owner of the last damage taken (−1 none) — lets AIs retaliate when provoked. */
+  lastDamagedBy: number;
+  /** Seat originally taken by a human (stays true while an AI substitutes after a disconnect). */
+  humanSeat: boolean;
   /** Smoothed formation heading. */
   formAngle: number;
   formMode: FormationMode;

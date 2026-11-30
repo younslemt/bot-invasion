@@ -29,7 +29,7 @@ export function hackRange(w: World, p: Player): number {
   return CONFIG.hack.range + w.tierSpec(p).hackRangeBonus;
 }
 
-function isHackable(w: World, p: Player, u: Unit): boolean {
+export function isHackable(w: World, p: Player, u: Unit): boolean {
   if (!u.active || w.tick < u.immuneUntil) return false;
   if (u.role === 'neutral') return u.cls === 'golden';
   if (u.role !== 'follower' || u.owner === p.id || u.owner === NEUTRAL) return false;
@@ -45,8 +45,11 @@ export function pickHackTarget(w: World, p: Player): Unit | null {
   w.grid.query(c.x, c.y, range, (u, d2) => {
     if (!isHackable(w, p, u)) return;
     const d = Math.sqrt(d2);
+    // Aiming steers the choice; without a recent aim (thumb on the HACK button only),
+    // the closest, most damaged robot wins — no precision needed on a phone.
+    const angW = w.tick - p.lastAimTick < secToTicks(0.4) ? 0.6 : 0.12;
     const ang = Math.abs(angleDiff(p.aimAngle, Math.atan2(u.y - c.y, u.x - c.x)));
-    const s = d / range + ang * 0.6 + (u.hp / u.maxHp) * 0.25 - (u.cls === 'golden' ? 1 : 0);
+    const s = d / range + ang * angW + (u.hp / u.maxHp) * 0.35 - (u.cls === 'golden' ? 1 : 0);
     if (s < bs && w.statics.lineOfSight(c.x, c.y, u.x, u.y)) {
       bs = s;
       best = u;

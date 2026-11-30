@@ -21,6 +21,9 @@ import type { Hud } from './ui/hud.ts';
 import { applyScenario } from './scenarios.ts';
 import type { NetClient } from './net.ts';
 import { applySnapshot } from '../net/codec.ts';
+import { OnboardingCoach, ONBOARD_STEPS } from './onboarding.ts';
+import { saveSettings } from './storage.ts';
+import type { Difficulty } from '../shared/types.ts';
 import { BTN, type MatchSetup, type WireSnapshot } from '../net/protocol.ts';
 
 export { AI_ROSTER } from '../shared/roster.ts';
@@ -53,6 +56,8 @@ export interface SessionOptions {
   sfx: Sfx | null;
   debug: boolean;
   scenario?: string | null;
+  /** Solo AI difficulty (ignored online: the server decides). */
+  difficulty?: Difficulty;
   online?: { client: NetClient; setup: MatchSetup };
   onEnd?: (r: MatchResult) => void;
   onPauseRequest?: () => void;
@@ -107,9 +112,9 @@ export class GameSession {
       this.localId = 0;
       const players: PlayerSetup[] = [{ name: o.demo ? 'ECHO' : o.playerName, isAI: o.demo || o.autoplay, personality: 'opportunist' }];
       for (let i = 1; i < o.players; i++) players.push({ name: AI_ROSTER[(i - 1) % AI_ROSTER.length]!.name, isAI: true, personality: AI_ROSTER[(i - 1) % AI_ROSTER.length]!.personality });
-      this.world = new World({ seed: o.seed, players, durationSec: o.durationSec, countdownSec: o.demo ? 0 : undefined });
+      this.world = new World({ seed: o.seed, players, durationSec: o.durationSec, countdownSec: o.demo ? 0 : undefined, difficulty: o.demo ? 'commander' : (o.difficulty ?? 'commander') });
       if (o.debug && o.scenario) applyScenario(this.world, o.scenario);
-      else if (!o.demo) this.recorder = new ReplayRecorder({ seed: o.seed, players: players.map((p) => ({ name: p.name, isAI: p.isAI, personality: p.personality ?? 'opportunist' })), durationSec: o.durationSec ?? CONFIG.match.durationSec, countdownSec: CONFIG.match.countdownSec }, players.length);
+      else if (!o.demo) this.recorder = new ReplayRecorder({ seed: o.seed, players: players.map((p) => ({ name: p.name, isAI: p.isAI, personality: p.personality ?? 'opportunist' })), durationSec: o.durationSec ?? CONFIG.match.durationSec, countdownSec: CONFIG.match.countdownSec, difficulty: this.world.difficulty }, players.length);
     }
     this.fx.reduced = o.settings.reducedFx;
     o.renderer.setOptions({ reducedFx: o.settings.reducedFx, colorblind: o.settings.colorblind, localId: this.localId, demo: o.demo, youLabel: t('you') });
@@ -167,7 +172,7 @@ export class GameSession {
       let steps = 0;
       const s0 = performance.now();
       while (this.acc >= DT && steps < 4) {
-        if (this.input && !w.players[this.localId]!.isAI) w.setInput(this.localId, quantiseInput(this.input.read()));
+        if (this.input && !w.players[this.localId]!.isAI) w.setInput(this.localId, quantiseInput({ ...this.input.read(), assist: this.o.settings.aimAssist }));
         this.recorder?.record(w);
         w.step();
         this.handleEvents(w.events, now);
@@ -198,7 +203,7 @@ export class GameSession {
           this.o.sfx?.play('beep');
         }
       }
-      this.hints(now);
+      this.updateCoach();
       if (this.o.online) {
         const c = this.o.online.client;
         hud.setNet(c.status === 'open' ? `● ${Math.round(c.rtt)} ms` : t('reconnecting'), c.status !== 'open');
@@ -248,7 +253,7 @@ export class GameSession {
       this.lastSendAt = now;
       const inp = this.input.read();
       this.lastInput = inp;
-      const b = (inp.fire ? BTN.fire : 0) | (inp.hack ? BTN.hack : 0) | (inp.shield ? BTN.shield : 0) | (inp.dash ? BTN.dash : 0);
+      const b = (inp.fire ? BTN.fire : 0) | (inp.hack ? BTN.hack : 0) | (inp.shield ? BTN.shield : 0) | (inp.dash ? BTN.dash : 0) | (this.o.settings.aimAssist ? BTN.assist : 0);
       const r = (v: number): number => Math.round(v * 1000) / 1000;
       net.send({ t: 'i', s: ++this.seq, mx: r(inp.mx), my: r(inp.my), ax: r(inp.ax), ay: r(inp.ay), b });
       if (this.pred.ok) {
@@ -401,24 +406,39 @@ export class GameSession {
       pos: [c.x, c.y],
       aim: p.aimAngle,
       shotsFired: this.shotsFired,
+      difficulty: this.world.difficulty,
+      coach: this.coach?.current ?? null,
+      neutralsNear: this.world.units.filter((u) => u.role === 'neutral' && (u.x - c.x) ** 2 + (u.y - c.y) ** 2 < 330 * 330).length,
       weapon: p.weaponOverride,
     };
   }
 
-  private hints(now: number): void {
-    void now;
-    if (!this.o.firstMatch || this.world.phase !== 'playing' || !this.o.hud) return;
-    const s = this.world.playTick / CONFIG.tickRate;
-    const keys: [number, StringKey][] = [
-      [1, 'howTo1'],
-      [9, 'howTo2'],
-      [18, 'howTo3'],
-      [28, 'howTo4'],
-    ];
-    for (const [at, k] of keys) {
-      if (Math.abs(s - at) < DT / 2) this.o.hud.toast(t(k), performance.now() + 2500);
+  private coach: OnboardingCoach | null = null;
+  private movedFrom: { x: number; y: number } | null = null;
+  private movedPx = 0;
+
+  /** Contextual onboarding (solo, until completed or skipped once). */
+  private updateCoach(): void {
+    const o = this.o;
+    if (o.demo || o.online || o.autoplay || !o.hud || o.settings.onboardStep >= ONBOARD_STEPS.length) return;
+    const w = this.world;
+    if (!this.coach) {
+      this.coach = new OnboardingCoach(o.hud.rootEl, o.settings.onboardStep, (step, done) => {
+        o.settings.onboardStep = done ? ONBOARD_STEPS.length : step;
+        saveSettings(o.settings);
+        if (done && step >= ONBOARD_STEPS.length) o.hud?.toast(t('obDone'), performance.now() + 2500);
+        if (!done) o.sfx?.play('beep');
+      });
     }
+    const c = w.core(w.players[this.localId]!);
+    if (w.phase === 'playing') {
+      if (this.movedFrom) this.movedPx += Math.hypot(c.x - this.movedFrom.x, c.y - this.movedFrom.y);
+      this.movedFrom = { x: c.x, y: c.y };
+    }
+    this.coach.update(w, this.localId, { movedPx: this.movedPx, shots: this.shotsFired });
+    this.o.renderer.coachStep = this.coach.current;
   }
+
 
   private result(): MatchResult {
     const w = this.world;

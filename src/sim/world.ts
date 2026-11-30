@@ -25,6 +25,7 @@ import {
   type Unit,
 } from '../shared/types.ts';
 import { computeAIInput, createAIMemory, type AgentBrain, type AIMemory } from '../ai/commander-ai.ts';
+import { DIFFICULTY_PROFILES, PUBLIC_DIFFICULTY, SKILL_PROFILES, type AIProfile, type Difficulty, type SkillLevel } from '../ai/difficulty.ts';
 import { StaticWorld } from './collision.ts';
 import { layoutFormation, updateLinks } from './formation.ts';
 import { createCity, type CityMap } from './map.ts';
@@ -41,6 +42,8 @@ export interface PlayerSetup {
   personality?: PersonalityKind;
   /** AI Lab custom agent (agent-vs-agent arena only, never in human matches). */
   brain?: AgentBrain;
+  /** Automated balancing only: an AI that plays like a human of this skill and counts as a human seat. */
+  simSkill?: SkillLevel;
 }
 
 export interface WorldOptions {
@@ -53,6 +56,8 @@ export interface WorldOptions {
   disableSpawning?: boolean;
   disableEvents?: boolean;
   disableBuildings?: boolean;
+  /** AI difficulty (solo / private rooms). Default COMMANDER (public matches). */
+  difficulty?: Difficulty;
 }
 
 const EMPTY_INPUT: PlayerInput = { mx: 0, my: 0, ax: 0, ay: 0, fire: false, hack: false, shield: false, dash: false };
@@ -76,6 +81,8 @@ export function getStatic(): { map: CityMap; world: StaticWorld; nav: NavGrid } 
 
 export class World {
   readonly seed: number;
+  readonly difficulty: Difficulty;
+  private readonly simSkills: (SkillLevel | undefined)[] = [];
   readonly rng: Rng;
   readonly map: CityMap;
   readonly statics: StaticWorld;
@@ -119,6 +126,7 @@ export class World {
       throw new Error(`World: player count must be 1..${CONFIG.match.maxPlayers}`);
     }
     this.seed = opts.seed >>> 0;
+    this.difficulty = opts.difficulty ?? PUBLIC_DIFFICULTY;
     this.rng = new Rng(this.seed);
     const st = getStatic();
     this.map = st.map;
@@ -154,6 +162,7 @@ export class World {
     opts.players.forEach((setup, i) => this.addPlayer(setup, i));
     const initial = opts.initialNeutrals ?? CONFIG.neutrals.initial;
     for (let i = 0; i < initial; i++) this.spawnNeutral(true);
+    this.placeStarterNeutrals();
     this.rebuildGrid();
   }
 
@@ -173,6 +182,7 @@ export class World {
       id,
       name: setup.name,
       isAI: setup.isAI,
+      humanSeat: !setup.isAI || !!setup.simSkill,
       connected: !setup.isAI,
       personality: setup.personality ?? PERSONALITIES[id % PERSONALITIES.length]!,
       coreId: core.id,
@@ -207,6 +217,7 @@ export class World {
       hackReadyAt: 0,
       chainReadyAt: 0,
       lastDamageTick: -1000,
+      lastDamagedBy: -1,
       formAngle: toCenter,
       formMode: 'explore',
       bounty: false,
@@ -228,6 +239,7 @@ export class World {
     };
     this.players.push(p);
     this.aiMemory.push(createAIMemory(deriveSeed(this.seed, 1000 + id), setup.brain));
+    this.simSkills[id] = setup.simSkill;
     this.flow.push(this.nav.flowField(spawn.x, spawn.y));
   }
 
@@ -431,8 +443,60 @@ export class World {
       hack: o.hack === true,
       shield: o.shield === true,
       dash: o.dash === true,
+      assist: o.assist === true,
     };
     return true;
+  }
+
+  /** Decision/execution profile of an AI-driven commander (difficulty, or simulated-human skill). */
+  aiProfile(p: Player): AIProfile {
+    const skill = this.simSkills[p.id];
+    if (skill) return SKILL_PROFILES[skill];
+    return DIFFICULTY_PROFILES[this.difficulty];
+  }
+
+  /**
+   * Early protection on easier levels: during the first seconds an AI seat
+   * (commander and robots) does not attack a human seat unless that human hit
+   * it first. Human seats are never restricted. Same rule for every human seat.
+   */
+  graceProtects(attacker: Player, targetOwner: number): boolean {
+    if (attacker.humanSeat) return false;
+    const q = this.players[targetOwner];
+    if (!q || !q.humanSeat) return false;
+    if (this.playSec >= DIFFICULTY_PROFILES[this.difficulty].graceSec) return false;
+    const provoked = attacker.lastDamagedBy === targetOwner && this.tick - attacker.lastDamageTick < secToTicks(4);
+    return !provoked;
+  }
+
+  /** Seconds since the match started (0 during the countdown). */
+  get playSec(): number {
+    return Math.max(0, this.tick - this.countdownTicks) / CONFIG.tickRate;
+  }
+
+  /**
+   * Robot availability on easier levels: a few neutral robots in front of each
+   * human seat, so the first recruitments happen within seconds. Same rule for
+   * every human seat; deterministic (seeded).
+   */
+  private placeStarterNeutrals(): void {
+    const n = DIFFICULTY_PROFILES[this.difficulty].starterNeutrals;
+    if (n <= 0 || !this.spawningEnabled) return;
+    const cx = this.map.width / 2;
+    const cy = this.map.height / 2;
+    for (const p of this.players) {
+      if (!p.humanSeat) continue;
+      const c = this.core(p);
+      const a = Math.atan2(cy - c.y, cx - c.x);
+      for (let i = 0; i < n; i++) {
+        const d = 150 + (i % 4) * 45;
+        const off = (i - n / 2) * 0.22;
+        const spot = this.freeSpotNear(c.x + Math.cos(a + off) * d, c.y + Math.sin(a + off) * d, 40);
+        const u = this.createUnit(this.pickClass(), spot.x, spot.y);
+        u.gx = u.x;
+        u.gy = u.y;
+      }
+    }
   }
 
   /** AI bot substitution (e.g. a human disconnects). */

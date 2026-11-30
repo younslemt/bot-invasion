@@ -8,6 +8,7 @@ import { CONFIG } from '../shared/config.ts';
 import type { GameEvent } from '../shared/types.ts';
 import { World, type PlayerSetup } from '../sim/world.ts';
 import { encodeSnapshot } from '../net/codec.ts';
+import type { Difficulty } from '../shared/types.ts';
 import { BTN, type ClientMsg, type LobbySlot, type MatchSetup, type ServerMsg } from '../net/protocol.ts';
 import { AI_ROSTER } from '../shared/roster.ts';
 import { quantise, ReplayRecorder, type Replay } from '../sim/replay.ts';
@@ -44,6 +45,8 @@ export interface RoomOptions {
   snapshotEvery: number;
   /** Remove the room this long after the match ends / after everyone left. */
   linger: number;
+  /** AI difficulty: public rooms always COMMANDER; private rooms as chosen by the host. */
+  difficulty: Difficulty;
 }
 
 export type RoomState = 'lobby' | 'playing' | 'ended';
@@ -124,6 +127,7 @@ export class Room {
         slots,
         startsIn: this.startAt === null ? null : Math.max(0, Math.ceil((this.startAt - now) / 1000)),
         host: m.host,
+        difficulty: this.opts.difficulty,
       });
     }
   }
@@ -136,7 +140,7 @@ export class Room {
       players.push({ name: ai.name, isAI: true, personality: ai.personality });
     }
     const seed = randomInt(1, 2 ** 31 - 1);
-    this.world = new World({ seed, players, durationSec: this.opts.durationSec, countdownSec: this.opts.countdownSec });
+    this.world = new World({ seed, players, durationSec: this.opts.durationSec, countdownSec: this.opts.countdownSec, difficulty: this.opts.difficulty });
     this.members.forEach((m, i) => {
       m.playerId = i;
       if (!m.conn) this.world!.setAIControl(i, true);
@@ -149,8 +153,9 @@ export class Room {
       countdownSec: this.opts.countdownSec,
       snapshotEvery: this.opts.snapshotEvery,
       code: this.code,
+      difficulty: this.opts.difficulty,
     };
-    this.recorder = new ReplayRecorder({ seed, players: this.setup.players, durationSec: this.opts.durationSec, countdownSec: this.opts.countdownSec }, players.length);
+    this.recorder = new ReplayRecorder({ seed, players: this.setup.players, durationSec: this.opts.durationSec, countdownSec: this.opts.countdownSec, difficulty: this.opts.difficulty }, players.length);
     this.members.forEach((m, i) => {
       if (!m.conn) this.recorder!.toggle(0, i, true);
     });
@@ -197,6 +202,7 @@ export class Room {
         hack: (b & BTN.hack) !== 0,
         shield: (b & BTN.shield) !== 0,
         dash: (b & BTN.dash) !== 0,
+        assist: (m.held & BTN.assist) !== 0,
       });
       m.latch = 0;
     }

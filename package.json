@@ -1,8 +1,8 @@
 {
   "name": "bot-invasion",
-  "version": "0.4.1-beta",
+  "version": "0.4.2-beta",
   "private": true,
-  "description": "BOT INVASION — Connect. Infect. Conquer. Real-time multiplayer mobile action-strategy game (public beta).",
+  "description": "BOT INVASION \u2014 Connect. Infect. Conquer. Real-time multiplayer mobile action-strategy game (public beta).",
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
@@ -16,10 +16,12 @@
     "e2e:viral": "node scripts/e2e-viral.mjs",
     "start": "node dist/server.cjs",
     "e2e:beta": "node scripts/e2e-beta.mjs",
-    "e2e:all": "npm run e2e && npm run e2e:online && npm run e2e:viral && npm run e2e:beta",
+    "e2e:all": "npm run e2e && npm run e2e:online && npm run e2e:viral && npm run e2e:beta && npm run e2e:gameplay",
     "loadtest": "node scripts/loadtest.mjs",
     "icons": "node scripts/icons.mjs",
-    "ci": "npm run typecheck && npm test && npm run build"
+    "ci": "npm run typecheck && npm test && npm run build",
+    "e2e:gameplay": "node scripts/e2e-gameplay.mjs",
+    "balance": "tsx scripts/balance.mts"
   },
   "devDependencies": {
     "@types/node": "^26.6.3",

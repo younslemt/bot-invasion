@@ -236,6 +236,9 @@ export const CONFIG = {
     reactionSec: 0.25,
   },
 
+  /** Optional soft aim assist (touch screens). Same rule for every human who turns it on. */
+  aimAssist: { coneRad: 0.24, strength: 0.65 },
+
   formation: { turnRatePerSec: 4, linkIntervalTicks: 6, linkMaxDist: 95 },
 } as const;
 

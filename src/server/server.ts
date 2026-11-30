@@ -18,6 +18,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { WebSocketServer, type WebSocket } from 'ws';
 import { isFiniteNumber } from '../shared/math.ts';
 import { PROTOCOL_VERSION, sanitizeName, WS_PATH, type ClientMsg, type ErrorCode, type ServerMsg } from '../net/protocol.ts';
+import { isDifficulty, PUBLIC_DIFFICULTY } from '../ai/difficulty.ts';
 import { makeCode, Room, type Conn, type Member, type RoomOptions } from './room.ts';
 import { CONFIG } from '../shared/config.ts';
 import { MetricsStore, validEvent } from '../shared/analytics.ts';
@@ -146,7 +147,7 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       const ax = num(m.ax);
       const ay = num(m.ay);
       if (!Number.isInteger(s) || (s as number) < 0 || mx === null || my === null || ax === null || ay === null) return null;
-      if (!Number.isInteger(m.b) || (m.b as number) < 0 || (m.b as number) > 15) return null;
+      if (!Number.isInteger(m.b) || (m.b as number) < 0 || (m.b as number) > 31) return null;
       return { t: 'i', s: s as number, mx, my, ax, ay, b: m.b as number };
     }
     case 'hello':
@@ -157,9 +158,9 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       if (typeof m.code !== 'string' || !/^[A-Za-z0-9]{4}$/.test(m.code)) return null;
       return { t: 'join', code: m.code.toUpperCase() };
     case 'create': {
-      if (m.cap === undefined) return { t: 'create' };
-      if (!Number.isInteger(m.cap) || (m.cap as number) < 2 || (m.cap as number) > CONFIG.match.maxPlayers) return null;
-      return { t: 'create', cap: m.cap as number };
+      if (m.difficulty !== undefined && !isDifficulty(m.difficulty)) return null;
+      if (m.cap !== undefined && (!Number.isInteger(m.cap) || (m.cap as number) < 2 || (m.cap as number) > CONFIG.match.maxPlayers)) return null;
+      return { t: 'create', ...(m.cap !== undefined ? { cap: m.cap as number } : {}), ...(isDifficulty(m.difficulty) ? { difficulty: m.difficulty } : {}) };
     }
     case 'quick':
     case 'start':
@@ -200,6 +201,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     countdownSec: CONFIG.match.countdownSec,
     snapshotEvery: 2,
     linger: 60_000,
+    difficulty: PUBLIC_DIFFICULTY,
     ...opts.room,
   };
   const maxConn = opts.maxConnections ?? 200;
@@ -544,7 +546,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       case 'create': {
         if (s.room && s.room.state !== 'ended') return error(s, 'already_in_room', 'leave first');
         if (!canCreateRoom(s, now)) return;
-        const room = new Room(makeCode(new Set(rooms.keys())), true, { ...roomOpts, capacity: msg.cap ?? roomOpts.capacity }, now);
+        const room = new Room(makeCode(new Set(rooms.keys())), true, { ...roomOpts, capacity: msg.cap ?? roomOpts.capacity, difficulty: msg.difficulty ?? PUBLIC_DIFFICULTY }, now);
         rooms.set(room.code, room);
         log(`room ${room.code} (private, ${room.opts.capacity} seats) created`);
         enter(s, room, now);
@@ -556,7 +558,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         let room = old.rematchCode ? rooms.get(old.rematchCode) : undefined;
         if (!room || !room.canJoin()) {
           if (!canCreateRoom(s, now)) return;
-          room = new Room(makeCode(new Set(rooms.keys())), true, { ...roomOpts, capacity: old.opts.capacity }, now);
+          room = new Room(makeCode(new Set(rooms.keys())), true, { ...roomOpts, capacity: old.opts.capacity, difficulty: old.opts.difficulty }, now);
           rooms.set(room.code, room);
           old.rematchCode = room.code;
           for (const m of old.members) if (m !== s.member && m.conn) m.conn.send({ t: 'rematch', code: room.code, from: s.member.name });

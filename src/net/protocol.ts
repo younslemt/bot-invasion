@@ -5,19 +5,19 @@
  * the whole game state and streams interest-managed snapshots back.
  */
 import type { Replay } from '../sim/replay.ts';
-import type { ArenaEventType, GameEvent, MatchPhase, PersonalityKind, PlayerStats, RankEntry, UnitClass, WeaponId } from '../shared/types.ts';
+import type { ArenaEventType, GameEvent, MatchPhase, PersonalityKind, PlayerStats, RankEntry, UnitClass, WeaponId, Difficulty } from '../shared/types.ts';
 
 export const PROTOCOL_VERSION = 1;
 export const WS_PATH = '/ws';
 
 /** Input buttons bitmask. */
-export const BTN = { fire: 1, hack: 2, shield: 4, dash: 8 } as const;
+export const BTN = { fire: 1, hack: 2, shield: 4, dash: 8, assist: 16 } as const;
 
 export type ClientMsg =
   | { t: 'hello'; v: number; name: string; token?: string }
   | { t: 'quick' }
   /** Private room; creators can set the capacity (Creator Arena, 2–8). */
-  | { t: 'create'; cap?: number }
+  | { t: 'create'; cap?: number; difficulty?: Difficulty }
   /** Revenge Challenge: after a match, open (or join) a private rematch room with the same opponents. */
   | { t: 'rematch' }
   /** Viral Replay: ask for the finished match's input log (re-simulated and rendered client-side). */
@@ -44,11 +44,13 @@ export interface MatchSetup {
   countdownSec: number;
   snapshotEvery: number;
   code: string;
+  /** AI difficulty of this room (public rooms: COMMANDER). */
+  difficulty: Difficulty;
 }
 
 export type ServerMsg =
   | { t: 'welcome'; token: string; name: string; resumed: boolean }
-  | { t: 'lobby'; code: string; private: boolean; capacity: number; slots: LobbySlot[]; startsIn: number | null; host: boolean }
+  | { t: 'lobby'; code: string; private: boolean; capacity: number; slots: LobbySlot[]; startsIn: number | null; host: boolean; difficulty: Difficulty }
   | ({ t: 'start'; resume: boolean } & MatchSetup)
   | WireSnapshot
   | { t: 'end'; ranking: RankEntry[]; stats: PlayerStats[] }

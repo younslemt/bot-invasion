@@ -417,3 +417,23 @@ button { font-family: inherit; color: inherit; cursor: pointer; border: 0; }
   .consent .acts { flex-direction: column; gap: 6px; }
   .consent .sec-btn { min-width: 100px; padding: 7px 10px; font-size: 12px; }
 }
+
+/* ---------- v0.4.2: difficulty, onboarding coach ---------- */
+.diff-row { display: flex; gap: 6px; margin: 8px 0 2px; flex-wrap: wrap; }
+.diff { font: 800 12px var(--font); letter-spacing: 0.06em; color: var(--muted); background: rgba(255,255,255,0.05); border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px; cursor: pointer; }
+.diff.on { color: #071019; background: var(--cyan); border-color: var(--cyan); }
+.diff[data-diff='titan'].on { background: var(--amber); border-color: var(--amber); }
+.diff[data-diff='omega'].on { background: var(--pink); border-color: var(--pink); color: #fff; }
+.diff-desc { margin: 2px 0 8px; font-size: 12px; color: var(--muted); }
+.res-diff { margin: 4px 0; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sec-btn.small { font-size: 12px; padding: 6px 10px; }
+.coach { position: absolute; top: calc(52px + var(--st)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; max-width: min(92vw, 640px); padding: 7px 8px 7px 12px; border-radius: 999px; background: rgba(5, 9, 20, 0.82); border: 1px solid rgba(53, 232, 255, 0.55); box-shadow: 0 0 18px rgba(53, 232, 255, 0.25); color: var(--text); font: 600 12px var(--font); pointer-events: auto; z-index: 6; }
+.coach.hidden { display: none; }
+.coach b { font-weight: 900; letter-spacing: 0.05em; color: var(--cyan); white-space: nowrap; }
+.coach .ob-n { font-weight: 800; color: var(--muted); }
+.coach .ob-how { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.coach button { font: 800 11px var(--font); color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 4px 9px; cursor: pointer; }
+.coach.pop { animation: coachPop 0.45s ease-out; }
+@keyframes coachPop { 0% { transform: translateX(-50%) scale(0.9); box-shadow: 0 0 30px rgba(140, 255, 90, 0.8); } 100% { transform: translateX(-50%) scale(1); } }
+.ab-hack.target { animation: hackGlow 0.9s ease-in-out infinite; }
+@keyframes hackGlow { 0%, 100% { box-shadow: 0 0 0 2px rgba(255, 79, 216, 0.6), 0 0 14px rgba(255, 79, 216, 0.5); } 50% { box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.85), 0 0 28px rgba(255, 79, 216, 0.9); } }

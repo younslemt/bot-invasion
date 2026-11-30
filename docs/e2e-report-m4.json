@@ -1,5 +1,5 @@
 {
-  "date": "2026-11-30T12:38:54.377Z",
+  "date": "2026-11-30T14:26:47.246Z",
   "checks": [
     {
       "name": "menu: daily challenge + AI lab entries",
@@ -19,12 +19,12 @@
     {
       "name": "highlights detected from the replay",
       "pass": true,
-      "detail": "ÉVOLUTION → WARLORD0:08 · 12 s"
+      "detail": "ÉVOLUTION → COMMANDER0:02 · 12 s"
     },
     {
       "name": "clip exported (9:16, client-side MediaRecorder)",
       "pass": true,
-      "detail": "bot-invasion-1796042321791.mp4 2.06 MB · Clip prêt (9:16) · 2.1 MB"
+      "detail": "bot-invasion-1796048794683.mp4 2.19 MB · Clip prêt (9:16) · 2.2 MB"
     },
     {
       "name": "clip canvas is vertical 540×960",
@@ -39,7 +39,7 @@
     {
       "name": "lab: headless evaluation vs reference bots + coach",
       "pass": true,
-      "detail": "8.0 s for 3×90 s matches (headless desktop CPU) · 90 XP / 100"
+      "detail": "7.9 s for 3×90 s matches (headless desktop CPU) · 90 XP / 100"
     },
     {
       "name": "lab: missions validated by measured results",

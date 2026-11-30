@@ -50,6 +50,11 @@ export class Hud {
   private mw = 150;
   private mh = 108;
 
+  /** Container for overlays owned by the session (onboarding coach). */
+  get rootEl(): HTMLElement {
+    return this.root;
+  }
+
   constructor(parent: HTMLElement) {
     this.root = el('div', 'hud hidden');
 
@@ -253,6 +258,8 @@ export class Hud {
     ab(this.hackBtn, p.hackReadyAt, CONFIG.hack.cooldownSec, CONFIG.hack.cost, 0, 'hack', p.hackTarget >= 0);
     ab(this.shieldBtn, p.shieldReadyAt, CONFIG.shield.cooldownSec, CONFIG.shield.cost, p.shieldUntil, 'shield');
     ab(this.dashBtn, p.dashReadyAt, CONFIG.dash.cooldownSec, CONFIG.dash.cost, p.dashUntil, 'dash');
+    // The HACK button glows when a robot can be stolen right now.
+    this.set('hackTarget', String(r.hackTargetAvailable), () => this.hackBtn.classList.toggle('target', r.hackTargetAvailable));
 
     if (now > this.toastUntil) this.toastEl.classList.remove('show');
     if (now > this.centerUntil) this.center.classList.remove('show');

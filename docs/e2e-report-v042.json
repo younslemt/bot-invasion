@@ -1,0 +1,75 @@
+{
+  "date": "2026-11-30T14:47:08.277Z",
+  "checks": [
+    {
+      "name": "menu: 4 difficulty levels, RECRUIT selected by default",
+      "pass": true,
+      "detail": "RECRUE · COMMANDANT · TITAN · OMEGA"
+    },
+    {
+      "name": "difficulty choice persisted",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "touch screen: aim assist available and ON by default",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "mouse: aim assist OFF by default (optional for everyone)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "private room: host can pick the AI difficulty (COMMANDER by default)",
+      "pass": true,
+      "detail": "RECRUE · COMMANDANT · TITAN · OMEGA"
+    },
+    {
+      "name": "solo match uses the chosen difficulty (RECRUIT)",
+      "pass": true,
+      "detail": "recruit"
+    },
+    {
+      "name": "robot availability: neutral robots near the player at the start",
+      "pass": true,
+      "detail": "10 within 330 px"
+    },
+    {
+      "name": "onboarding: step 1/7 MOVE shown without pausing the game",
+      "pass": true,
+      "detail": "1/7DÉPLACE-TOIZQSD / WASD ou flèchesPASSER"
+    },
+    {
+      "name": "onboarding: moving and recruiting advance the steps",
+      "pass": true,
+      "detail": "army 1 · 3/7CONSTRUIS TON ARMÉEAtteins 5 robotsPASSER"
+    },
+    {
+      "name": "onboarding: SKIP hides it",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "onboarding: skip remembered for next matches",
+      "pass": true,
+      "detail": "onboardStep 7"
+    },
+    {
+      "name": "hack without aiming: the highlighted robot is stolen",
+      "pass": true,
+      "detail": "stolen 1"
+    },
+    {
+      "name": "results: difficulty shown",
+      "pass": true,
+      "detail": "🤖 COMMANDANT"
+    },
+    {
+      "name": "no runtime errors",
+      "pass": true,
+      "detail": ""
+    }
+  ]
+}

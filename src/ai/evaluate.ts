@@ -75,7 +75,8 @@ export class Evaluator {
     const rot = this.idx % players.length;
     const seated = [...players.slice(rot), ...players.slice(0, rot)];
     this.armyAtFinal = [];
-    return new World({ seed, players: seated, durationSec: this.durationSec, countdownSec: 1 });
+    // TITAN execution for every seat (agents and reference bots alike): a stable, demanding benchmark.
+    return new World({ seed, players: seated, durationSec: this.durationSec, countdownSec: 1, difficulty: 'titan' });
   }
 
   private seatOf(w: World, c: number): number {
