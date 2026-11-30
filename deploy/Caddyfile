@@ -1,0 +1,6 @@
+# HTTPS certificate is obtained and renewed automatically (Let's Encrypt).
+# WebSockets (/ws) are proxied transparently.
+{$DOMAIN} {
+	encode gzip
+	reverse_proxy game:8080
+}

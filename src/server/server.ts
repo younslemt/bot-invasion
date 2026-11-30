@@ -31,6 +31,8 @@ export interface ServerOptions {
   maxConnections?: number;
   maxPerIp?: number;
   maxRooms?: number;
+  /** Behind a reverse proxy (Caddy/nginx): take the client IP from X-Forwarded-For. Off by default (spoofable otherwise). */
+  trustProxy?: boolean;
   log?: (msg: string) => void;
 }
 
@@ -322,7 +324,8 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   }
 
   wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
-    const ip = (req.headers['x-forwarded-for']?.toString().split(',')[0] ?? req.socket.remoteAddress ?? '?').trim();
+    const fwd = opts.trustProxy ? req.headers['x-forwarded-for']?.toString().split(',')[0] : undefined;
+    const ip = (fwd ?? req.socket.remoteAddress ?? '?').trim();
     if (sessions.size >= maxConn || (perIp.get(ip) ?? 0) >= maxPerIp) {
       ws.close(1013, 'busy');
       return;

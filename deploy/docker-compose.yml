@@ -1,0 +1,29 @@
+# BOT INVASION — public beta on one small VM (game server + automatic HTTPS).
+# Usage (on the server, in this folder): cp .env.example .env && edit .env && docker compose up -d --build
+services:
+  game:
+    build: ..
+    restart: unless-stopped
+    environment:
+      TRUST_PROXY: "1"
+      METRICS_KEY: ${METRICS_KEY:?set METRICS_KEY in .env}
+      ANALYTICS_FILE: /data/analytics.jsonl
+    volumes:
+      - game-data:/data
+    expose:
+      - "8080"
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [game]
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+volumes:
+  game-data:
+  caddy-data:

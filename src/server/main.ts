@@ -11,7 +11,7 @@ const room = Object.fromEntries(
   Object.entries({ durationSec: env('MATCH_SECONDS'), quickWaitMs: env('QUICK_WAIT_MS'), capacity: env('ROOM_CAPACITY') }).filter(([, v]) => v !== undefined && Number.isFinite(v)),
 );
 
-void startServer({ port, host, clientHtml, room }).then((srv) => {
+void startServer({ port, host, clientHtml, room, trustProxy: process.env.TRUST_PROXY === '1' }).then((srv) => {
   const stop = (): void => {
     void srv.close().then(() => process.exit(0));
   };
