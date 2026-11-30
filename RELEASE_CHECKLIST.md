@@ -14,7 +14,7 @@ Légende : ✅ vérifié dans cette session (commande réellement exécutée) ·
 | Lien d'invitation | ✅ | e2e en ligne (`?join=CODE`) |
 | Reconnexion | ✅ | e2e (rechargement → reprise) + test (jeton) ; coupure → IA de remplacement |
 | Fin de match et résultats synchronisés | ✅ | e2e en ligne |
-| Limites de ressources configurées | ✅ | `MAX_ROOMS=12`, `MAX_CONNECTIONS=100`, `MAX_PER_IP=6`, `ROOM_CREATE_PER_MIN=6` ; refus « serveur complet » testé |
+| Limites de ressources configurées | ✅ | `MAX_ROOMS=8`, `MAX_CONNECTIONS=60` (lancement ; 12/100 mesurés sûrs en local), `MAX_PER_IP=6`, `ROOM_CREATE_PER_MIN=6` ; refus « serveur complet » testé |
 | Endpoints d'analyse protégés | ✅ | `/admin`, `/admin.json`, `/metrics` → 404 sans `METRICS_KEY` |
 | Politique d'origine WebSocket, CSP, en-têtes | ✅ | `tests/security.test.ts` |
 | Consentement statistiques (opt-in) | ✅ | `npm run e2e:beta` (rien stocké avant le choix ; refus respecté) |
@@ -28,8 +28,8 @@ Légende : ✅ vérifié dans cette session (commande réellement exécutée) ·
 ## B. Mise en ligne (vous — voir DEPLOYMENT.md)
 - [ ] ⏳ Créer le dépôt GitHub **privé** `bot-invasion` et pousser (`git push --all origin`)
 - [ ] ⏳ Vérifier que la CI GitHub est verte (typecheck, tests, build, e2e en ligne, image Docker)
-- [ ] ⏳ Railway : projet depuis GitHub, plan Hobby, **limite de dépense**, région Europe
-- [ ] ⏳ Variables : `METRICS_KEY` (secret), `TRUST_PROXY=1`, `ANALYTICS_FILE=/data/analytics.jsonl`, `RAILWAY_RUN_UID=0` ; volume `/data`
+- [ ] ⏳ Railway : projet depuis GitHub, plan Hobby, **plafond de dépense 15 $** (Usage → Set Usage Limits), région EU West (Amsterdam)
+- [ ] ⏳ Variables : `METRICS_KEY` (secret), `TRUST_PROXY=1`, `ANALYTICS_FILE=/data/analytics.jsonl` (pas de `RAILWAY_RUN_UID`) ; `MAX_ROOMS=8`, `MAX_CONNECTIONS=60` ; volume `/data`
 - [ ] ⏳ Healthcheck `/health`, redémarrage « On failure », générer le domaine `*.up.railway.app`
 - [ ] ⏳ Compléter les champs `[à compléter]` de `/privacy.html` et `/terms.html` (responsable, contact)
 

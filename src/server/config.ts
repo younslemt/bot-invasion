@@ -51,9 +51,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
       .map((s) => s.trim().replace(/\/$/, ''))
       .filter(Boolean),
     metricsKey: key,
-    maxConnections: int(env, 'MAX_CONNECTIONS', 100, 1, 100_000),
+    maxConnections: int(env, 'MAX_CONNECTIONS', 60, 1, 100_000),
     maxPerIp: int(env, 'MAX_PER_IP', 6, 1, 1000),
-    maxRooms: int(env, 'MAX_ROOMS', 12, 1, 10_000),
+    maxRooms: int(env, 'MAX_ROOMS', 8, 1, 10_000),
     roomCreatePerMin: int(env, 'ROOM_CREATE_PER_MIN', 6, 1, 1000),
     lobbyMaxMs: int(env, 'LOBBY_MAX_MIN', 15, 1, 24 * 60) * 60_000,
     analyticsFile: env.ANALYTICS_FILE?.trim() || null,

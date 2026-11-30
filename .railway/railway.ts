@@ -11,7 +11,8 @@ import { defineRailway, github, preserve, project, service, volume } from 'railw
 
 // ⚠ Replace with your own GitHub "owner/bot-invasion" before running `railway config plan`.
 const GITHUB_REPO = 'CHANGE-ME/bot-invasion';
-const REGION = 'europe-west4';
+// EU West Metal (Amsterdam) — identifier from docs.railway.com/reference/regions.
+const REGION = 'europe-west4-drams3a';
 
 export default defineRailway(() => {
   const data = volume('bot-invasion-data', { region: REGION, sizeMB: 1024 });
@@ -25,13 +26,12 @@ export default defineRailway(() => {
       NODE_ENV: 'production',
       HOST: '0.0.0.0',
       TRUST_PROXY: '1',
-      // Volumes mount as root; the image runs as the unprivileged "node" user.
-      RAILWAY_RUN_UID: '0',
+      // Volumes mount root-owned: the image starts as root, prepares /data, then drops to "node" (RUN_AS).
       ANALYTICS_FILE: '/data/analytics.jsonl',
       ANALYTICS_RETENTION_DAYS: '90',
-      MAX_CONNECTIONS: '100',
+      MAX_CONNECTIONS: '60',
       MAX_PER_IP: '6',
-      MAX_ROOMS: '12',
+      MAX_ROOMS: '8',
       ROOM_CREATE_PER_MIN: '6',
       METRICS_KEY: preserve(),
     },

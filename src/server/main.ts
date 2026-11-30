@@ -1,6 +1,7 @@
 /** Entry point: `node dist/server.cjs`. Configuration comes from the environment (see src/server/config.ts). */
 import { dirname, join } from 'node:path';
 import { loadConfig } from './config.ts';
+import { dropPrivileges } from './privileges.ts';
 import { startServer } from './server.ts';
 
 const log = (s: string): void => console.log(`[${new Date().toISOString()}] ${s}`);
@@ -13,6 +14,19 @@ try {
 } catch (e) {
   console.error(`Invalid configuration: ${(e as Error).message}`);
   process.exit(1);
+}
+
+// Root only to prepare the (root-owned) data volume, then run unprivileged — no RAILWAY_RUN_UID needed.
+const runAs = process.env.RUN_AS?.trim();
+if (runAs) {
+  try {
+    const dirs = cfg.analyticsFile ? [dirname(cfg.analyticsFile)] : [];
+    const r = dropPrivileges(runAs, dirs, cfg.analyticsFile ? [cfg.analyticsFile] : []);
+    log(r.dropped ? `running as "${runAs}" (uid ${r.uid}); data directory prepared` : `already unprivileged (uid ${r.uid})`);
+  } catch (e) {
+    console.error(`Refusing to start: cannot drop privileges to "${runAs}": ${(e as Error).message}`);
+    process.exit(1);
+  }
 }
 
 const env = (k: string): number | undefined => (process.env[k] ? Number(process.env[k]) : undefined);

@@ -13,8 +13,8 @@ Jeu gratuit sans compte, sans paiement, sans donnée sensible. Risques principau
 | Messages trop gros | Trame WebSocket ≤ 1 Ko (fermeture 1009) ; beacon statistiques ≤ 16 Ko (413) | ✅ |
 | Inondation | Seau de jetons par connexion (75 msg/s, actions de lobby ×5) ; excès → `rate_limit` puis déconnexion | ✅ |
 | Rejeu / désordre d'entrées | Numéro de séquence croissant obligatoire | ✅ |
-| Trop de connexions | `MAX_CONNECTIONS` (100), `MAX_PER_IP` (6) → fermeture 1013 « busy » | ✅ |
-| Abus de création de salles | `MAX_ROOMS` (12, d'après le test de charge) global + `ROOM_CREATE_PER_MIN` (6) par IP ; lobbys privés abandonnés fermés après `LOBBY_MAX_MIN` (15) | ✅ |
+| Trop de connexions | `MAX_CONNECTIONS` (60), `MAX_PER_IP` (6) → fermeture 1013 « busy » | ✅ |
+| Abus de création de salles | `MAX_ROOMS` (8 au lancement ; 12 mesurés comme sûrs en local) global + `ROOM_CREATE_PER_MIN` (6) par IP ; lobbys privés abandonnés fermés après `LOBBY_MAX_MIN` (15) | ✅ |
 | Usurpation d'IP | En-têtes proxy (`X-Real-IP`, `X-Forwarded-For`) pris en compte **seulement** avec `TRUST_PROXY` (auto sur Railway) | ✅ |
 | WebSocket intersite | Origine autorisée = domaine du jeu (+ `ALLOWED_ORIGINS`) ; clients sans Origin (applis natives, outils) acceptés | ✅ |
 | Sessions / reconnexion | Jeton aléatoire 128 bits, onglet seulement (`sessionStorage`) ; remplacement de l'ancien socket ; oubli 10 min après départ | ✅ (reprise testée en e2e) |

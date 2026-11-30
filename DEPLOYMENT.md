@@ -18,7 +18,7 @@ Les salles vivent en mémoire : **une seule instance** (pas de réplique). Pas d
 - WebSockets supportés en HTTP/1.1, sans limite de durée ni d'inactivité.
 - L'IP client arrive dans l'en-tête `X-Real-IP` → lu automatiquement (`TRUST_PROXY`, activé d'office quand `RAILWAY_ENVIRONMENT` existe).
 - Contrôle de santé : Railway attend un 200 sur `/health` avant de basculer le trafic vers un nouveau déploiement (il ne surveille plus ensuite ; le redémarrage après crash relève de la politique de redémarrage).
-- Volumes : montés en root → si l'image tourne en utilisateur `node`, mettre `RAILWAY_RUN_UID=0`.
+- Volumes : montés en root. **Ne pas** mettre `RAILWAY_RUN_UID=0` (ce réglage ferait tourner tout le serveur en root) : l'image démarre en root uniquement pour préparer `/data`, puis passe définitivement à l'utilisateur non privilégié `node` (`RUN_AS=node`, testé ; si la bascule échoue, le serveur refuse de démarrer).
 - Le fichier `railway.json` (Config as Code) est **déprécié** et non disponible pour les nouveaux services ; son remplaçant est l'Infrastructure as Code (`.railway/railway.ts`, fourni). Le plus simple reste la configuration dans le tableau de bord ci-dessous.
 
 ### Coût (à confirmer sur railway.com/pricing le jour de l'activation)
@@ -34,23 +34,22 @@ Les salles vivent en mémoire : **une seule instance** (pas de réplique). Pas d
    ```
    Avec le zip fourni : `git push --all origin` envoie `main` et la branche de release. Avant `railway config plan`, remplacer `CHANGE-ME` dans `.railway/railway.ts` par votre compte.
 2. **Railway** — `railway.com` → se connecter avec GitHub → **New Project → Deploy from GitHub repo → `bot-invasion`**. Railway détecte le `Dockerfile`.
-3. **Plan** — activer le plan Hobby (paiement : vous) et une limite de dépense (ex. 15 $).
+3. **Plan** — activer le plan Hobby (paiement : vous), puis **Workspace → Usage → Set Usage Limits** : alerte (soft) 10 $, **plafond (hard) 15 $**. Au plafond, Railway met le jeu hors ligne plutôt que de facturer plus.
 4. **Variables** (Service → Variables) :
    | Variable | Valeur |
    |---|---|
    | `METRICS_KEY` | longue chaîne aléatoire (`openssl rand -hex 24`), à garder secrète |
    | `TRUST_PROXY` | `1` |
    | `ANALYTICS_FILE` | `/data/analytics.jsonl` |
-   | `RAILWAY_RUN_UID` | `0` (nécessaire avec le volume) |
-   | `MAX_ROOMS` / `MAX_CONNECTIONS` / `MAX_PER_IP` | `12` / `100` / `6` (défauts, issus du test de charge) |
+   | `MAX_ROOMS` / `MAX_CONNECTIONS` / `MAX_PER_IP` | `8` / `60` / `6` (défauts de lancement) |
 5. **Volume** — clic droit sur le service → *Attach volume* → chemin de montage `/data` (1 Go suffit).
-6. **Santé & redémarrage** — Settings → Deploy : *Healthcheck path* `/health`, *Restart policy* `On failure`. Région : Europe (ex. `europe-west4`).
+6. **Santé & redémarrage** — Settings → Deploy : *Healthcheck path* `/health`, *Restart policy* `On failure`. Région : **EU West Metal — Amsterdam** (`europe-west4-drams3a`), 1 seule réplique.
 7. **Domaine** — Settings → Networking → *Generate Domain* → vous obtenez `https://bot-invasion-xxxx.up.railway.app`.
 8. **Vérifier** (voir RELEASE_CHECKLIST.md) : `/health` → `{"ok":true,…}` ; ouvrir l'URL sur deux téléphones, créer une salle, inviter, jouer, revanche ; `/admin` avec l'en-tête `Authorization: Bearer <METRICS_KEY>` (ou `?key=` dans le navigateur, à éviter sur un poste partagé).
 9. **Mises à jour** : chaque `git push` sur `main` redéploie (CI GitHub verte d'abord). Le serveur prévient les joueurs (« le serveur redémarre ») ; les matchs en cours sont perdus → déployer en heure creuse.
 
 ### Option IaC (facultative)
-`.railway/railway.ts` décrit le même service (source GitHub, `/health`, 1 réplique en `europe-west4`, volume `/data`, variables, `METRICS_KEY` conservé). `railway config plan` pour prévisualiser, `railway config apply` pour appliquer. Non testé ici (CLI Railway indisponible dans cet environnement).
+`.railway/railway.ts` décrit le même service (source GitHub, `/health`, 1 réplique en `europe-west4-drams3a`, volume `/data`, variables, `METRICS_KEY` conservé). `railway config plan` pour prévisualiser, `railway config apply` pour appliquer. Non testé ici (CLI Railway indisponible dans cet environnement).
 
 ## Variables d'environnement
 Voir `.env.example` (toutes documentées). Les limites dépassées produisent un refus propre : `busy` (connexions), `server_full` (salles), `rate_limit` (créations/actions), message clair côté joueur, et le mode solo reste disponible.

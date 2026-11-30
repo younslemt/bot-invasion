@@ -186,3 +186,36 @@ test('config: environment parsing with safe bounds', () => {
   assert.throws(() => loadConfig({ PORT: 'abc' }));
   assert.equal(loadConfig({}).host, '0.0.0.0');
 });
+
+test('privileges: starts as root only to prepare the data volume, then runs unprivileged (fails closed)', { skip: process.getuid?.() !== 0 ? 'needs root' : false }, async () => {
+  const { spawn } = await import('node:child_process');
+  const { mkdtempSync, statSync, chmodSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const vol = mkdtempSync(join(tmpdir(), 'bi-vol-'));
+  chmodSync(vol, 0o700); // root-owned, like a freshly mounted platform volume
+  const port = 18000 + Math.floor(Math.random() * 1000);
+  const start = (runAs: string) =>
+    spawn(process.execPath, ['--import', 'tsx', 'src/server/main.ts'], {
+      env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', RUN_AS: runAs, ANALYTICS_FILE: join(vol, 'data', 'analytics.jsonl') },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  const child = start('nobody');
+  try {
+    let ok = false;
+    for (let i = 0; i < 60 && !ok; i++) {
+      await new Promise((r) => setTimeout(r, 250));
+      ok = await fetch(`http://127.0.0.1:${port}/health`).then((r) => r.ok, () => false);
+    }
+    assert.ok(ok, 'server answers /health');
+    const status = (await import('node:fs')).readFileSync(`/proc/${child.pid}/status`, 'utf8');
+    const uid = Number(/Uid:\s+(\d+)/.exec(status)![1]);
+    assert.equal(uid, 65534, 'process runs as the unprivileged user');
+    assert.equal(statSync(join(vol, 'data')).uid, 65534, 'data directory handed over to that user');
+  } finally {
+    child.kill('SIGTERM');
+  }
+  const bad = start('no-such-user-xyz');
+  const code = await new Promise((r) => bad.on('exit', r));
+  assert.equal(code, 1, 'unknown user → refuses to start (never silently runs as root)');
+});

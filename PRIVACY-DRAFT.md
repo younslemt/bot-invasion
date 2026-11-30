@@ -26,7 +26,7 @@ Pas de cookie. Pas de publicité. Pas d'achat. Pas de compte. Pas de service tie
 
 ## 3. Rôles et transferts
 - Responsable du traitement : **[NOM / RAISON SOCIALE — À COMPLÉTER]**, [adresse], [e-mail de contact].
-- Sous-traitant d'hébergement : Railway Corporation (société américaine). Région de déploiement recommandée : UE (`europe-west4`). ⚖️ Vérifier l'accord de traitement des données (DPA) et le mécanisme de transfert (clauses contractuelles types / Data Privacy Framework).
+- Sous-traitant d'hébergement : Railway Corporation (société américaine). Région de déploiement : UE Ouest, Amsterdam (`europe-west4-drams3a`). ⚖️ Vérifier l'accord de traitement des données (DPA) et le mécanisme de transfert (clauses contractuelles types / Data Privacy Framework).
 - Base légale : exécution du service demandé (jeu, salles, reconnexion) ; consentement (statistiques) ; intérêt légitime (sécurité, anti-abus, IP en mémoire). ⚖️
 
 ## 4. Droits

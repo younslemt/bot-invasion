@@ -13,6 +13,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · versions [S
 - Test de charge reproductible (`npm run loadtest`), CI GitHub Actions (typecheck, tests, build, smoke serveur, e2e en ligne, image Docker), lockfile, Dockerfile durci, IaC Railway.
 - Indicateur « BÊTA PUBLIQUE » discret ; menu compact en paysage.
 ### Modifié
+- Lancement : `MAX_ROOMS=8`, `MAX_CONNECTIONS=60` ; une instance en UE Ouest (Amsterdam).
+- Volume persistant sans exécuter le serveur en root : démarrage root limité à la préparation de `/data`, puis bascule définitive vers `node` (`RUN_AS`), refus de démarrer si la bascule échoue.
 - Statistiques décrites comme **pseudonymes** (et non anonymes).
 - Journaux serveur sans pseudo.
 
