@@ -1,5 +1,5 @@
 {
-  "date": "2026-11-30T16:48:44.634Z",
+  "date": "2026-11-30T17:30:59.996Z",
   "checks": [
     {
       "name": "portal: commander + army teleported to the linked portal",
@@ -34,12 +34,12 @@
     {
       "name": "crates: rewards applied (robots and/or boosts)",
       "pass": true,
-      "detail": "robots 0 → 7, boosts [0,0,0,191,341]"
+      "detail": "robots 0 → 9, boosts [251,298,0,283,0]"
     },
     {
       "name": "crates: boost chips with remaining seconds shown in the HUD",
       "pass": true,
-      "detail": "VITESSE 10s"
+      "detail": "CADENCE 9s | PIRATAGE 10s | VITESSE 10s"
     },
     {
       "name": "desktop: same pickups and portals rendered",

@@ -203,7 +203,7 @@ button { font-family: inherit; color: inherit; cursor: pointer; border: 0; }
 .ab-fire .glyph { font-size: 34px; color: #fff; }
 .ab-fire .name { font-size: 12px; }
 .ab-fire.held { transform: scale(0.94); box-shadow: 0 0 0 4px rgba(255,255,255,0.7), 0 0 34px rgba(255,70,90,0.9); }
-@media (hover: hover) and (pointer: fine) { .ab-fire { display: none; } }
+@media (hover: hover) and (pointer: fine) { html:not(.touch-ui) .ab-fire { display: none; } }
 .stick.aim.auto .knob { opacity: 0.35; }
 .ab-dash .glyph { color: var(--cyan); }
 .ab .glyph { font-size: 26px; line-height: 1; font-weight: 900; position: relative; }

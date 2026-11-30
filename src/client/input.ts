@@ -72,6 +72,16 @@ export class InputController {
       this.cleanup.push(() => t.removeEventListener(type, fn as EventListener, opts));
     };
 
+    // Touch UI: any touch-capable device shows the FIRE button (touchscreen PCs, tablets with
+    // a keyboard, in-app viewers…), and the first real touch switches it on in any case.
+    const root = document.documentElement;
+    const touchCapable = (navigator.maxTouchPoints ?? 0) > 0 || 'ontouchstart' in window || matchMedia('(any-pointer: coarse)').matches;
+    root.classList.toggle('touch-ui', touchCapable);
+    on(window, 'pointerdown', (e) => {
+      if (e.pointerType === 'touch' || e.pointerType === 'pen') root.classList.add('touch-ui');
+    }, { capture: true });
+    on(window, 'touchstart', () => root.classList.add('touch-ui'), { capture: true, passive: true });
+
     on(window, 'keydown', (e) => {
       const c = e.code;
       if (c === 'Space' || c.startsWith('Arrow')) e.preventDefault();

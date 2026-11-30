@@ -91,8 +91,6 @@ try {
     await target(1700, 330, 4000);
     await target(1780, 330, 2500);
     await target(1860, 330, 2500);
-    const mid = await dbg(page);
-    const chips = await page.locator('.buffs .buff').allTextContents();
     await page.screenshot({ path: join(out, 'v043-13-crate-reward.png') });
     await target(1940, 330, 2500);
     await target(1900, 560, 4000);
@@ -100,9 +98,10 @@ try {
     await pt('touchEnd', [[180, 290]]);
     await sleep(300);
     const d = await dbg(page);
+    const chips = await page.locator('.buffs .buff').allTextContents();
     ok('crates: collected by walking onto them (move-only, no button)', d.pickupsTaken >= 5, `${d.pickupsTaken} pickups, ${d.pickups.length} left`);
     ok('crates: rewards applied (robots and/or boosts)', d.followers > d0.followers || d.buffs.some((b) => b > 0), `robots ${d0.followers} → ${d.followers}, boosts ${JSON.stringify(d.buffs)}`);
-    ok('crates: boost chips with remaining seconds shown in the HUD', mid.buffs.some((b) => b > 0) && chips.length >= 1 && chips.every((c) => /\d+s$/.test(c.trim())), chips.join(' | '));
+    ok('crates: boost chips with remaining seconds shown in the HUD', d.buffs.some((b) => b > 0) && chips.length === d.buffs.filter((b) => b > 0).length && chips.every((c) => /\d+s$/.test(c.trim())), chips.join(' | '));
     await page.screenshot({ path: join(out, 'v043-14-after-pickups.png') });
     await ctx.close();
   }

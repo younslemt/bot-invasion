@@ -173,6 +173,36 @@ try {
     ok('desktop: click fires toward the mouse', (await dbg(page)).shotsFired > s0);
     await ctx.close();
   }
+  // 10. Touchscreen laptop / tablet with a mouse (pointer: fine + hover): FIRE appears at the first touch.
+  {
+    const { ctx, page } = await open({ viewport: { width: 1280, height: 720 } }, 'skipintro=1&debug=1&seed=4242');
+    await page.click('.play-btn');
+    await waitPlaying(page);
+    const fine = await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches);
+    const before = await page.isVisible('.ab-fire');
+    const cdp = await ctx.newCDPSession(page);
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 640, y: 200, id: 1 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ x: 640, y: 200, id: 1 }] });
+    await sleep(150);
+    const after = await page.isVisible('.ab-fire');
+    const s0 = (await dbg(page)).shotsFired;
+    const [fx, fy] = await center(page, '.ab-fire');
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: fx, y: fy, id: 2 }] });
+    await sleep(700);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ x: fx, y: fy, id: 2 }] });
+    await sleep(200);
+    ok('mouse-pointer device: FIRE appears at the first touch and fires', fine && !before && after && (await dbg(page)).shotsFired > s0, `pointer fine=${fine}, hidden before=${!before}, visible after=${after}`);
+    await ctx.close();
+  }
+  // 11. Touch-capable device reporting a mouse-like pointer: FIRE shown from the start.
+  {
+    const { ctx, page } = await open({ viewport: { width: 1280, height: 720 }, hasTouch: true }, 'skipintro=1&debug=1&seed=4242');
+    await page.click('.play-btn');
+    await waitPlaying(page);
+    ok('touch-capable device: FIRE visible from the start', await page.isVisible('.ab-fire'));
+    await ctx.close();
+  }
   ok('no runtime errors', errors.length === 0, errors.slice(0, 3).join(' | '));
 } catch (e) {
   ok('unexpected failure', false, String(e?.stack ?? e));

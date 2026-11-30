@@ -1,5 +1,5 @@
 {
-  "date": "2026-11-30T16:47:49.265Z",
+  "date": "2026-11-30T17:30:04.466Z",
   "checks": [
     {
       "name": "FIRE button visible bottom-right, larger than HACK",
@@ -59,7 +59,7 @@
     {
       "name": "hold FIRE = auto-aim on a visible enemy, turret on it",
       "pass": true,
-      "detail": "aim -2.79 vs target -2.58, shots +3"
+      "detail": "aim -1.98 vs target -2.00, shots +3"
     },
     {
       "name": "desktop: FIRE button hidden (mouse keeps click-to-fire)",
@@ -68,6 +68,16 @@
     },
     {
       "name": "desktop: click fires toward the mouse",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "mouse-pointer device: FIRE appears at the first touch and fires",
+      "pass": true,
+      "detail": "pointer fine=true, hidden before=true, visible after=true"
+    },
+    {
+      "name": "touch-capable device: FIRE visible from the start",
       "pass": true,
       "detail": ""
     },
