@@ -4,6 +4,7 @@
  * Clients only ever send intentions (inputs, lobby actions); the server owns
  * the whole game state and streams interest-managed snapshots back.
  */
+import type { Replay } from '../sim/replay.ts';
 import type { ArenaEventType, GameEvent, MatchPhase, PersonalityKind, PlayerStats, RankEntry, UnitClass, WeaponId } from '../shared/types.ts';
 
 export const PROTOCOL_VERSION = 1;
@@ -19,6 +20,8 @@ export type ClientMsg =
   | { t: 'create'; cap?: number }
   /** Revenge Challenge: after a match, open (or join) a private rematch room with the same opponents. */
   | { t: 'rematch' }
+  /** Viral Replay: ask for the finished match's input log (re-simulated and rendered client-side). */
+  | { t: 'replay' }
   | { t: 'join'; code: string }
   | { t: 'start' }
   | { t: 'leave' }
@@ -51,7 +54,8 @@ export type ServerMsg =
   | { t: 'end'; ranking: RankEntry[]; stats: PlayerStats[] }
   | { t: 'error'; code: ErrorCode; msg: string }
   | { t: 'pong'; c: number; k: number }
-  | { t: 'rematch'; code: string; from: string };
+  | { t: 'rematch'; code: string; from: string }
+  | { t: 'replay'; data: Replay };
 
 export type ErrorCode = 'version' | 'bad_message' | 'rate_limit' | 'room_not_found' | 'room_full' | 'not_host' | 'server_full' | 'already_in_room' | 'not_in_room';
 

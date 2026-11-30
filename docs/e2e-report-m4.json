@@ -1,0 +1,60 @@
+{
+  "date": "2026-11-30T07:46:50.075Z",
+  "checks": [
+    {
+      "name": "menu: daily challenge + AI lab entries",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "daily: objective of the day",
+      "pass": true,
+      "detail": "Abats un maximum de commandants"
+    },
+    {
+      "name": "results: best-moments button enabled (local replay recorded)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "highlights detected from the replay",
+      "pass": true,
+      "detail": "REMONTADA → #10:08 · 12 s"
+    },
+    {
+      "name": "clip exported (9:16, client-side MediaRecorder)",
+      "pass": true,
+      "detail": "bot-invasion-1796024798061.mp4 1.97 MB · Clip prêt (9:16) · 2.0 MB"
+    },
+    {
+      "name": "clip canvas is vertical 540×960",
+      "pass": true,
+      "detail": "[540,960]"
+    },
+    {
+      "name": "lab: prompt compiled into structured intents",
+      "pass": true,
+      "detail": "5 intents"
+    },
+    {
+      "name": "lab: headless evaluation vs reference bots + coach",
+      "pass": true,
+      "detail": "7.2 s for 3×90 s matches (headless desktop CPU) · 90 XP / 100"
+    },
+    {
+      "name": "lab: missions validated by measured results",
+      "pass": true,
+      "detail": "m1,m2"
+    },
+    {
+      "name": "arena: shared agent link opens the lab with the rival loaded",
+      "pass": true,
+      "detail": "AGENT-1"
+    },
+    {
+      "name": "no page errors",
+      "pass": true,
+      "detail": ""
+    }
+  ]
+}

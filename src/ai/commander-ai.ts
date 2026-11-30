@@ -46,10 +46,16 @@ export interface AIMemory {
   wantDash: boolean;
   strafe: number;
   hackAim: number | null;
+  /** Custom agent configuration (AI Lab); undefined = personality defaults. */
+  brain?: AgentBrain;
+  /** Memory of a dangerous area (AI Lab "memory" concept). */
+  recall: { x: number; y: number; until: number } | null;
 }
 
-export function createAIMemory(seed: number): AIMemory {
+export function createAIMemory(seed: number, brain?: AgentBrain): AIMemory {
   return {
+    brain,
+    recall: null,
     rng: new Rng(seed),
     nextThinkTick: 0,
     goal: { kind: 'explore', x: CONFIG.world.width / 2, y: CONFIG.world.height / 2, targetId: -1, score: 0 },
@@ -71,7 +77,7 @@ export function createAIMemory(seed: number): AIMemory {
   };
 }
 
-interface Weights {
+export interface Weights {
   recruit: number;
   fight: number;
   hack: number;
@@ -88,6 +94,58 @@ export const PERSONALITY_WEIGHTS: Record<PersonalityKind, Weights> = {
   defender: { recruit: 1.1, fight: 0.85, hack: 0.7, capture: 1.5, defend: 1.7, event: 0.8, caution: 1.2 },
   hacker: { recruit: 0.95, fight: 0.7, hack: 1.8, capture: 0.7, defend: 0.6, event: 1.0, caution: 1.0 },
 };
+
+/**
+ * Every tunable of the decision-making, grouped by the agent-design concepts
+ * taught in the AI Lab. The defaults reproduce the five built-in personalities.
+ */
+export interface AgentBrain {
+  /** Objectives: utility weights. */
+  weights: Weights;
+  /** Constraint: only engage commanders when my power ≥ ratio × theirs. */
+  fightRatioMin: number;
+  /** Constraint: retreat when hit below this fraction of HP. */
+  retreatHp: number;
+  /** Constraint: energy kept in reserve before starting a hack. */
+  energyReserve: number;
+  /** Tools the agent may use. */
+  tools: { hack: boolean; shield: boolean; dash: boolean; buildings: boolean };
+  /** Context: perception radius multiplier (bigger = more to consider, slower decisions). */
+  perception: number;
+  /** Planning: distance horizon multiplier (far-sighted vs. greedy). */
+  horizon: number;
+  /** Planning: urgency multiplier during the final assault. */
+  finalPush: number;
+  /** Memory: bonus for keeping the current goal (hysteresis). */
+  commitment: number;
+  /** Memory: seconds a dangerous area is remembered and avoided (0 = no memory). */
+  threatRecallSec: number;
+  /** Decision cadence (s). */
+  thinkSec: number;
+}
+
+const DEFAULT_BRAINS = new Map<PersonalityKind, AgentBrain>();
+export function defaultBrain(k: PersonalityKind): AgentBrain {
+  let b = DEFAULT_BRAINS.get(k);
+  if (!b) {
+    const weights = PERSONALITY_WEIGHTS[k];
+    b = {
+      weights,
+      fightRatioMin: k === 'aggressive' ? 0.85 : 1.0,
+      retreatHp: 0.3 * weights.caution,
+      energyReserve: 4,
+      tools: { hack: true, shield: true, dash: true, buildings: true },
+      perception: 1,
+      horizon: 1,
+      finalPush: 1.3,
+      commitment: 1.25,
+      threatRecallSec: 0,
+      thinkSec: CONFIG.ai.thinkIntervalSec,
+    };
+    DEFAULT_BRAINS.set(k, b);
+  }
+  return b;
+}
 
 const IDLE: PlayerInput = { mx: 0, my: 0, ax: 0, ay: 0, fire: false, hack: false, shield: false, dash: false };
 
@@ -118,7 +176,7 @@ export function computeAIInput(w: World, p: Player, m: AIMemory): PlayerInput {
 
   if (w.tick >= m.nextThinkTick) {
     think(w, p, c, m);
-    m.nextThinkTick = w.tick + secToTicks(CONFIG.ai.thinkIntervalSec) + m.rng.int(0, 3);
+    m.nextThinkTick = w.tick + secToTicks((m.brain ?? defaultBrain(p.personality)).thinkSec) + m.rng.int(0, 3);
   }
 
   // ---- movement along the path to the goal
@@ -241,11 +299,14 @@ function pickShotTarget(w: World, p: Player, c: Unit): number {
 }
 
 function think(w: World, p: Player, c: Unit, m: AIMemory): void {
-  const W = PERSONALITY_WEIGHTS[p.personality];
+  const B = m.brain ?? defaultBrain(p.personality);
+  const W = B.weights;
+  const R = B.perception;
+  const H = B.horizon;
   const hpFrac = c.hp / c.maxHp;
   const myPower = combatPower(w, p);
   const timeLeft = w.timeLeftSec;
-  const urgency = timeLeft < CONFIG.match.finalAssaultSec ? 1.3 : 1;
+  const urgency = timeLeft < CONFIG.match.finalAssaultSec ? B.finalPush : 1;
   const hackCost = CONFIG.hack.cost;
   const goals: Goal[] = [];
   const dist = (x: number, y: number): number => Math.sqrt(dist2(c.x, c.y, x, y));
@@ -257,7 +318,7 @@ function think(w: World, p: Player, c: Unit, m: AIMemory): void {
     if (q.id === p.id || !q.alive) continue;
     const qc = w.core(q);
     const d = dist(qc.x, qc.y);
-    if (d > 650) continue;
+    if (d > 650 * R) continue;
     const ratio = combatPower(w, q) / Math.max(1, myPower);
     const s = (ratio * 400) / (d + 100);
     if (s > threatScore) {
@@ -266,6 +327,10 @@ function think(w: World, p: Player, c: Unit, m: AIMemory): void {
     }
   }
   const recentlyHit = w.tick - p.lastDamageTick < secToTicks(1.5);
+  if (B.threatRecallSec > 0 && threat && threatScore > 1.6) {
+    const tc = w.core(threat);
+    m.recall = { x: tc.x, y: tc.y, until: w.tick + secToTicks(B.threatRecallSec) };
+  }
 
   // ---- defensive reflexes
   const beingHacked = w.players.some((q) => {
@@ -274,10 +339,10 @@ function think(w: World, p: Player, c: Unit, m: AIMemory): void {
     return !!t && t.owner === p.id && q.hackProgress > 0.3;
   });
   const shieldReady = w.tick >= p.shieldReadyAt && p.energy >= CONFIG.shield.cost;
-  if (shieldReady && ((beingHacked && m.rng.chance(0.35 * W.caution + 0.2)) || (recentlyHit && hpFrac < 0.4))) m.wantShield = true;
+  if (B.tools.shield && shieldReady && ((beingHacked && m.rng.chance(0.35 * W.caution + 0.2)) || (recentlyHit && hpFrac < 0.4))) m.wantShield = true;
 
   // ---- retreat
-  if ((hpFrac < 0.3 * W.caution && recentlyHit) || (threat && threatScore > 2.4 * W.caution && hpFrac < 0.7)) {
+  if ((hpFrac < B.retreatHp && recentlyHit) || (threat && threatScore > 2.4 * W.caution && hpFrac < 0.7)) {
     const repair = w.buildings.find((b) => b.type === 'repair' && b.owner === p.id);
     let tx: number;
     let ty: number;
@@ -295,19 +360,19 @@ function think(w: World, p: Player, c: Unit, m: AIMemory): void {
       ty = s.y;
     }
     goals.push({ kind: 'retreat', x: tx, y: ty, targetId: -1, score: 3 * W.caution });
-    if (recentlyHit && w.tick >= p.dashReadyAt && p.energy >= CONFIG.dash.cost + 10) m.wantDash = true;
+    if (B.tools.dash && recentlyHit && w.tick >= p.dashReadyAt && p.energy >= CONFIG.dash.cost + 10) m.wantDash = true;
   }
 
   // ---- recruit: neutrals, valued by local cluster density
   const neutrals: Unit[] = [];
-  w.grid.query(c.x, c.y, 900, (u) => {
+  w.grid.query(c.x, c.y, 900 * R, (u) => {
     if (u.role === 'neutral' && u.cls !== 'golden' && u.active) neutrals.push(u);
   });
   neutrals.sort((a, b) => dist2(a.x, a.y, c.x, c.y) - dist2(b.x, b.y, c.x, c.y) || a.id - b.id);
   for (const u of neutrals.slice(0, 6)) {
     let cluster = 0;
     for (const v of neutrals) if (dist2(u.x, u.y, v.x, v.y) < 130 * 130) cluster++;
-    const s = (W.recruit * urgency * (0.6 + cluster * 0.5)) / (1 + dist(u.x, u.y) / 350);
+    const s = (W.recruit * urgency * (0.6 + cluster * 0.5)) / (1 + dist(u.x, u.y) / (350 * H));
     goals.push({ kind: 'recruit', x: u.x, y: u.y, targetId: u.id, score: s });
   }
 
@@ -316,19 +381,19 @@ function think(w: World, p: Player, c: Unit, m: AIMemory): void {
     if (q.id === p.id || !q.alive || w.isShielded(q)) continue;
     const qc = w.core(q);
     const d = dist(qc.x, qc.y);
-    if (d > 750) continue;
+    if (d > 750 * R) continue;
     const ratio = myPower / Math.max(1, combatPower(w, q));
-    if (ratio < (p.personality === 'aggressive' ? 0.85 : 1.0)) continue;
+    if (ratio < B.fightRatioMin) continue;
     const weak = p.personality === 'opportunist' ? 1 + (1 - qc.hp / qc.maxHp) * 1.5 : 1;
     const bounty = q.bounty ? 1.6 : 1;
-    goals.push({ kind: 'fight', x: qc.x, y: qc.y, targetId: qc.id, score: (W.fight * Math.min(2, ratio) * weak * bounty * hpFrac * 1.4) / (1 + d / 450) });
+    goals.push({ kind: 'fight', x: qc.x, y: qc.y, targetId: qc.id, score: (W.fight * Math.min(2, ratio) * weak * bounty * hpFrac * 1.4) / (1 + d / (450 * H)) });
   }
 
   // ---- hack: steal edge robots of other armies
-  if (p.energy >= hackCost + 4) {
+  if (B.tools.hack && p.energy >= hackCost + B.energyReserve) {
     let bestU: Unit | null = null;
     let bs = 0;
-    w.grid.query(c.x, c.y, 560, (u) => {
+    w.grid.query(c.x, c.y, 560 * R, (u) => {
       if (u.role !== 'follower' || u.owner === p.id || w.tick < u.immuneUntil) return;
       const owner = w.players[u.owner]!;
       if (w.isShielded(owner)) return;
@@ -350,7 +415,7 @@ function think(w: World, p: Player, c: Unit, m: AIMemory): void {
   }
 
   // ---- capture & defend buildings
-  for (const b of w.buildings) {
+  for (const b of B.tools.buildings ? w.buildings : []) {
     const d = dist(b.zx, b.zy);
     const value = b.type === 'factory' ? 1.35 : b.type === 'power' ? 1.0 : 0.8 + (hpFrac < 0.6 ? 0.8 : 0);
     if (b.owner !== p.id) {
@@ -371,12 +436,12 @@ function think(w: World, p: Player, c: Unit, m: AIMemory): void {
         const q = w.players[ev.targetId];
         if (q && q.alive && myPower >= combatPower(w, q) * 0.8) goals.push({ kind: 'fight', x: ev.x, y: ev.y, targetId: q.coreId, score: (W.fight * W.event * 2) / (1 + d / 800) });
       }
-    } else if (ev.type === 'goldenRobot' && ev.phase === 'active') {
+    } else if (ev.type === 'goldenRobot' && ev.phase === 'active' && B.tools.hack) {
       goals.push({ kind: 'hack', x: ev.x, y: ev.y, targetId: ev.targetId, score: (W.event * urgency * 2.4) / (1 + d / 900) });
     } else {
       goals.push({ kind: 'event', x: ev.x, y: ev.y, targetId: -1, score: (W.event * urgency * 2.0) / (1 + d / 900) });
     }
-    if (d < 280 && ev.phase === 'active' && w.tick >= p.dashReadyAt && p.energy > 45 && ev.type === 'supplyDrop') m.wantDash = true;
+    if (d < 280 && ev.phase === 'active' && w.tick >= p.dashReadyAt && p.energy > 45 && ev.type === 'supplyDrop' && B.tools.dash) m.wantDash = true;
   }
 
   // ---- recharge
@@ -400,7 +465,11 @@ function think(w: World, p: Player, c: Unit, m: AIMemory): void {
   }
 
   // Hysteresis: keep the current goal unless something is clearly better.
-  for (const gl of goals) if (gl.kind === m.goal.kind && gl.targetId === m.goal.targetId) gl.score *= 1.25;
+  for (const gl of goals) if (gl.kind === m.goal.kind && gl.targetId === m.goal.targetId) gl.score *= B.commitment;
+  if (m.recall && w.tick < m.recall.until) {
+    const rc = m.recall;
+    for (const gl of goals) if (gl.kind !== 'retreat' && dist2(gl.x, gl.y, rc.x, rc.y) < 260 * 260) gl.score *= 0.45;
+  }
   goals.sort((a, b) => b.score - a.score);
   const best = goals[0]!;
   m.goal = best;
@@ -413,7 +482,7 @@ function think(w: World, p: Player, c: Unit, m: AIMemory): void {
       m.hackAim = Math.atan2(t.y - c.y, t.x - c.x);
       m.wantHack = true;
     }
-  } else if (p.hackTarget < 0 && p.energy >= hackCost + 20 && m.rng.chance(W.hack * 0.25)) {
+  } else if (B.tools.hack && p.hackTarget < 0 && p.energy >= hackCost + Math.max(20, B.energyReserve) && m.rng.chance(W.hack * 0.25)) {
     // Opportunistic hack of anything in reach.
     m.wantHack = hasHackableNearby(w, p, c);
   }

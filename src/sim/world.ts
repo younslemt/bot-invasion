@@ -24,7 +24,7 @@ import {
   type RankEntry,
   type Unit,
 } from '../shared/types.ts';
-import { computeAIInput, createAIMemory, type AIMemory } from '../ai/commander-ai.ts';
+import { computeAIInput, createAIMemory, type AgentBrain, type AIMemory } from '../ai/commander-ai.ts';
 import { StaticWorld } from './collision.ts';
 import { layoutFormation, updateLinks } from './formation.ts';
 import { createCity, type CityMap } from './map.ts';
@@ -39,6 +39,8 @@ export interface PlayerSetup {
   name: string;
   isAI: boolean;
   personality?: PersonalityKind;
+  /** AI Lab custom agent (agent-vs-agent arena only, never in human matches). */
+  brain?: AgentBrain;
 }
 
 export interface WorldOptions {
@@ -225,7 +227,7 @@ export class World {
       },
     };
     this.players.push(p);
-    this.aiMemory.push(createAIMemory(deriveSeed(this.seed, 1000 + id)));
+    this.aiMemory.push(createAIMemory(deriveSeed(this.seed, 1000 + id), setup.brain));
     this.flow.push(this.nav.flowField(spawn.x, spawn.y));
   }
 

@@ -274,3 +274,40 @@ test('analytics beacon: whitelisted anonymous events aggregate into product metr
   assert.equal(m.inviteConversion, 1);
   assert.equal(m.matchesPerPlayer, 1);
 });
+
+test('viral replay: server keeps a deterministic input log (no video) and re-simulation matches the live match', async () => {
+  const { runReplay } = await import('../src/sim/replay.ts');
+  const s = await server({ durationSec: 5 });
+  const a = await client(s.port, 'Alice');
+  const b = await client(s.port, 'Bob');
+  await a.wait('welcome');
+  await b.wait('welcome');
+  a.send({ t: 'create' });
+  const lobby = await a.wait('lobby');
+  b.send({ t: 'join', code: lobby.code });
+  await a.wait('lobby', 3000, (m) => m.slots.length === 2);
+  a.send({ t: 'start' });
+  await a.wait('start');
+  await b.wait('start');
+  // Humans move, aim, fire, hack; Bob drops out mid-match (AI substitution is in the log too).
+  let seq = 0;
+  const iv = setInterval(() => {
+    seq++;
+    a.send({ t: 'i', s: seq, mx: Math.cos(seq / 7) * 0.9, my: Math.sin(seq / 9), ax: 0.3, ay: -0.7, b: seq % 10 < 4 ? 1 : seq % 17 === 0 ? 2 : 0 });
+    if (seq < 60) b.send({ t: 'i', s: seq, mx: -0.5, my: 0.25, ax: -1, ay: 0, b: 1 });
+  }, 33);
+  await sleep(2500);
+  b.ws.close();
+  await a.wait('end', 10000);
+  clearInterval(iv);
+  a.send({ t: 'replay' });
+  const r = await a.wait('replay', 5000);
+  const room = [...s.rooms.values()].find((x) => x.code === lobby.code)!;
+  assert.ok(r.data.inputs[0]!.length > 10, 'human inputs recorded');
+  assert.ok(r.data.ai.some((x) => x[2] === 1), 'AI substitution recorded');
+  assert.equal(r.data.hash, room.world!.hash());
+  assert.equal(runReplay(r.data).hash(), room.world!.hash(), 'client-side re-simulation is exact');
+  assert.ok(JSON.stringify(r.data).length < 60_000);
+  assert.ok(room.world!.aiMemory.every((m) => !m.brain), 'fairness: no custom AI Lab agent in human matches');
+  a.ws.close();
+});

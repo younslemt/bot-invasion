@@ -111,8 +111,12 @@ function touchApi(cdp) {
   await sleep(500);
   const mid = (await bot(page)).dbg;
   await page.screenshot({ path: join(out, 'm2-05-hacking.png') });
-  await sleep(2200);
-  const d = (await bot(page)).dbg;
+  // Poll (headless CPU timing varies) instead of a fixed wait.
+  let d = (await bot(page)).dbg;
+  for (let i = 0; i < 30 && d.stats.stolen < 1; i++) {
+    await sleep(200);
+    d = (await bot(page)).dbg;
+  }
   check(mid.hacking || d.stats.stolen >= 1, 'HACK button starts a visible hack');
   check(d.stats.stolen >= 1, `enemy robot stolen (stolen=${d.stats.stolen})`);
   check(errors.length === 0, 'no runtime errors (hack)');

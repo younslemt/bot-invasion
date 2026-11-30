@@ -10,6 +10,7 @@ import { World, type PlayerSetup } from '../sim/world.ts';
 import { encodeSnapshot } from '../net/codec.ts';
 import { BTN, type ClientMsg, type LobbySlot, type MatchSetup, type ServerMsg } from '../net/protocol.ts';
 import { AI_ROSTER } from '../shared/roster.ts';
+import { quantise, ReplayRecorder, type Replay } from '../sim/replay.ts';
 
 export interface Conn {
   send(msg: ServerMsg): void;
@@ -54,6 +55,9 @@ export class Room {
   world: World | null = null;
   setup: MatchSetup | null = null;
   private pending: GameEvent[] = [];
+  private recorder: ReplayRecorder | null = null;
+  /** Deterministic input log of the finished match (sent on request; no video on the server). */
+  replay: Replay | null = null;
   private acc = 0;
   private lastStep = 0;
   endedAt = 0;
@@ -144,6 +148,10 @@ export class Room {
       snapshotEvery: this.opts.snapshotEvery,
       code: this.code,
     };
+    this.recorder = new ReplayRecorder({ seed, players: this.setup.players, durationSec: this.opts.durationSec, countdownSec: this.opts.countdownSec }, players.length);
+    this.members.forEach((m, i) => {
+      if (!m.conn) this.recorder!.toggle(0, i, true);
+    });
     this.state = 'playing';
     this.lastStep = now;
     for (const m of this.members) m.conn?.send({ t: 'start', resume: false, ...this.setup, you: m.playerId });
@@ -190,6 +198,7 @@ export class Room {
       });
       m.latch = 0;
     }
+    this.recorder?.record(w);
     w.step();
     for (const e of w.events) this.pending.push(e);
     if (w.tick % this.opts.snapshotEvery === 0 || w.phase === 'ended') {
@@ -204,6 +213,7 @@ export class Room {
     if (w.phase === 'ended') {
       this.state = 'ended';
       this.endedAt = Date.now();
+      this.replay = this.recorder?.finish(w) ?? null;
       const msg: ServerMsg = { t: 'end', ranking: w.getRanking(), stats: w.players.map((p) => ({ ...p.stats })) };
       for (const m of this.members) m.conn?.send(msg);
     }
@@ -214,10 +224,11 @@ export class Room {
     if (this.state !== 'playing') return;
     if (msg.s <= m.lastSeq) return; // stale / replayed
     m.lastSeq = msg.s;
-    m.mx = msg.mx;
-    m.my = msg.my;
-    m.ax = msg.ax;
-    m.ay = msg.ay;
+    // Quantised to 1/100 so replays stay small; applied identically live and in replay.
+    m.mx = quantise(msg.mx);
+    m.my = quantise(msg.my);
+    m.ax = quantise(msg.ax);
+    m.ay = quantise(msg.ay);
     // Rising edges between ticks are latched so short taps are never lost.
     m.latch |= msg.b & ~m.held;
     m.held = msg.b;
@@ -230,7 +241,10 @@ export class Room {
       this.leaveLobby(m, now);
       return;
     }
-    if (this.state === 'playing' && this.world) this.world.setAIControl(m.playerId, true);
+    if (this.state === 'playing' && this.world) {
+      this.world.setAIControl(m.playerId, true);
+      this.recorder?.toggle(this.world.tick, m.playerId, true);
+    }
   }
 
   resume(m: Member, conn: Conn, now: number): void {
@@ -242,6 +256,7 @@ export class Room {
     }
     if (this.state === 'playing' && this.world && this.setup) {
       this.world.setAIControl(m.playerId, false);
+      this.recorder?.toggle(this.world.tick, m.playerId, false);
       conn.send({ t: 'start', resume: true, ...this.setup, you: m.playerId });
     }
     if (this.state === 'ended' && this.world) conn.send({ t: 'end', ranking: this.world.getRanking(), stats: this.world.players.map((p) => ({ ...p.stats })) });

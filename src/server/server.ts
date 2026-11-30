@@ -52,6 +52,7 @@ interface Session {
   strikes: number;
   alive: boolean;
   conn: Conn;
+  replaySent?: string;
 }
 
 const RATE = { capacity: 90, perSec: 75, lobbyCost: 5, dropKick: 400, strikeKick: 25 };
@@ -98,6 +99,7 @@ export function parseClientMsg(raw: string): ClientMsg | null {
     case 'start':
     case 'leave':
     case 'rematch':
+    case 'replay':
       return { t: m.t };
     case 'ping':
       return isFiniteNumber(m.c) ? { t: 'ping', c: m.c } : null;
@@ -291,6 +293,14 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           log(`rematch ${old.code} → ${room.code}`);
         }
         enter(s, room, now);
+        return;
+      }
+      case 'replay': {
+        const room = s.room;
+        if (!room || room.state !== 'ended' || !room.replay) return error(s, 'not_in_room', 'no finished match');
+        if (s.replaySent === room.code) return;
+        s.replaySent = room.code;
+        s.conn.send({ t: 'replay', data: room.replay });
         return;
       }
       case 'join': {

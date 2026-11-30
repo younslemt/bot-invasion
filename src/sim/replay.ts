@@ -112,7 +112,8 @@ export class ReplayPlayer {
       const row = rows[c];
       if (!row || row[0]! > w.tick) return;
       const b = row[5]!;
-      w.setInput(pid, { mx: row[1], my: row[2], ax: row[3], ay: row[4], fire: (b & 1) !== 0, hack: (b & 2) !== 0, shield: (b & 4) !== 0, dash: (b & 8) !== 0 });
+      // Recorded values are already sanitised: apply verbatim (re-normalising could flip low bits).
+      p.input = { mx: row[1]!, my: row[2]!, ax: row[3]!, ay: row[4]!, fire: (b & 1) !== 0, hack: (b & 2) !== 0, shield: (b & 4) !== 0, dash: (b & 8) !== 0 };
     });
     w.step();
   }

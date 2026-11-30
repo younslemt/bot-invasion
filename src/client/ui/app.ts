@@ -11,8 +11,12 @@ import { Hud } from './hud.ts';
 import { defaultServerUrl, NetClient, normaliseServer } from '../net.ts';
 import type { MatchSetup, ServerMsg } from '../../net/protocol.ts';
 import { analytics } from '../analytics.ts';
+import type { Replay } from '../../sim/replay.ts';
+import { dailyChallenge, dailyScore, isDailyDate, todayUtc, type DailyChallenge } from '../../shared/daily.ts';
+import { LabScreen } from '../lab.ts';
+import { caption, downloadClip, recordClip, scanHighlights, shareClip, type ClipResult } from '../clip.ts';
 
-type ScreenName = 'splash' | 'menu' | 'matchmaking' | 'game' | 'results' | 'collection' | 'profile' | 'settings' | 'online' | 'lobby';
+type ScreenName = 'splash' | 'menu' | 'matchmaking' | 'game' | 'results' | 'collection' | 'profile' | 'settings' | 'online' | 'lobby' | 'daily' | 'lab';
 
 const CLASSES: UnitClass[] = ['worker', 'soldier', 'hacker', 'guardian', 'medic', 'golden'];
 const ROADMAP = ['SCOUT-X', 'SNIPER', 'BOMBER', 'ENGINEER', 'JAMMER', 'HEAVY'];
@@ -44,6 +48,11 @@ export class App {
   private netNotice = '';
   private lastWasOnline = false;
   private dailyMode = false;
+  private daily: DailyChallenge | null = null;
+  private lastReplay: Replay | null = null;
+  private lastMe = 0;
+  private lastRank = 0;
+  private clipBusy = false;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -104,6 +113,20 @@ export class App {
       this.goMenu();
       this.showOnline();
       this.netAction({ t: 'join', code: join.toUpperCase() });
+      return;
+    }
+    const agentParam = this.params.get('agent');
+    if (agentParam) {
+      analytics.track('invite_open', { code: 'agent' });
+      this.goMenu();
+      this.showLab(agentParam);
+      return;
+    }
+    const dailyParam = this.params.get('daily');
+    if (isDailyDate(dailyParam)) {
+      analytics.track('invite_open', { code: 'daily' });
+      this.goMenu();
+      this.showDaily(dailyParam);
       return;
     }
     if (this.params.get('autoplay') === '1' || this.params.get('skipintro') === '1') {
@@ -230,6 +253,8 @@ export class App {
              <button class="play-btn" data-go="play">${t('play')}</button>
              <button class="online-btn" data-go="online">${t('online')}</button>
            </div>
+           <button class="daily-btn" data-go="daily">📅 ${t('daily')} · <span>${t(`obj_${dailyChallenge(todayUtc()).objective}` as StringKey)}</span></button>
+           <button class="lab-btn" data-go="lab">🧠 ${t('lab')}</button>
            <p class="mode-label">${t('quickPlay')}</p>
          </div>
          <ol class="howto">
@@ -246,8 +271,13 @@ export class App {
          <span class="version">${t('version')}</span>
        </div>`,
     );
-    this.on('[data-go="play"]', () => this.goMatchmaking());
+    this.on('[data-go="play"]', () => {
+      this.dailyMode = false;
+      this.goMatchmaking();
+    });
     this.on('[data-go="online"]', () => this.showOnline());
+    this.on('[data-go="daily"]', () => this.showDaily(todayUtc()));
+    this.on('[data-go="lab"]', () => this.showLab());
     this.on('[data-go="collection"]', () => this.showCollection());
     this.on('[data-go="profile"]', () => this.showProfile());
     this.on('[data-go="settings"]', () => this.showSettings());
@@ -279,7 +309,8 @@ export class App {
   }
 
   startMatch(): void {
-    analytics.track('match_start', { mode: 'solo' });
+    analytics.track('match_start', { mode: this.dailyMode ? 'daily' : 'solo' });
+    if (this.dailyMode) analytics.track('daily_played', { obj: this.daily?.objective ?? '' });
     this.stopDemo();
     this.set('game', '');
     this.hud.show(true);
@@ -288,7 +319,7 @@ export class App {
     const durParam = Number(this.params.get('duration'));
     const playersParam = Number(this.params.get('players'));
     this.session = new GameSession({
-      seed: Number.isFinite(seedParam) && seedParam > 0 ? seedParam : Math.floor(Math.random() * 1e9) + 1,
+      seed: this.dailyMode && this.daily ? this.daily.seed : Number.isFinite(seedParam) && seedParam > 0 ? seedParam : Math.floor(Math.random() * 1e9) + 1,
       durationSec: Number.isFinite(durParam) && durParam > 0 ? Math.max(10, Math.min(900, durParam)) : undefined,
       demo: false,
       autoplay: this.params.get('autoplay') === '1',
@@ -330,6 +361,9 @@ export class App {
   private showResults(r: MatchResult): void {
     this.lastWasOnline = !!this.session?.online;
     const myId = this.session?.playerId ?? 0;
+    this.lastReplay = r.replay ?? null;
+    this.lastMe = myId;
+    this.lastRank = r.localRank;
     analytics.track('match_end', { mode: this.lastWasOnline ? 'online' : this.dailyMode ? 'daily' : 'solo', rank: r.localRank, army: r.finalArmy });
     // Rewards are cosmetic progression only (XP): no currency, no gameplay advantage.
     const placeBonus = [80, 45, 25, 10, 0][r.localRank - 1] ?? 0;
@@ -350,6 +384,19 @@ export class App {
     this.touchLayer.classList.add('hidden');
     this.startDemo();
 
+    let dailyHtml = '';
+    const daily = this.dailyMode && this.daily ? this.daily : null;
+    let dailyPts = 0;
+    if (daily) {
+      dailyPts = dailyScore(daily.objective, r.stats, r.finalArmy, r.localRank);
+      const best = Math.max(dailyPts, this.dailyBest(daily.date));
+      try {
+        localStorage.setItem(`botinvasion.daily.${daily.date}`, String(best));
+      } catch {
+        /* private mode */
+      }
+      dailyHtml = `<div class="daily-res"><span>📅 ${t('dailyScore')} · ${t(`obj_${daily.objective}` as StringKey)}</span><b>${dailyPts}</b><em>${t('dailyBest')} : ${best}</em><button class="sec-btn" data-go="dshare">🔗 ${t('dailyShare')}</button></div>`;
+    }
     const cols = this.colors();
     const ord = getLang() === 'fr' ? (r.localRank === 1 ? 're' : 'e') : (['st', 'nd', 'rd'][r.localRank - 1] ?? 'th');
     const title = r.localRank === 1 ? t('rank1') : `${r.localRank}${ord} ${t('rankN')}`;
@@ -370,11 +417,13 @@ export class App {
             ${stat('destroyedStat', r.stats.destroyed)}${stat('buildings', r.stats.buildingsCaptured)}${stat('eventsWon', r.stats.eventsWon)}
             ${stat('topTier', CONFIG.tiers[r.stats.highestTier]!.name)}${stat('kills', r.stats.kills)}
           </div>
+          ${dailyHtml}
           <div class="rewards">
             <div class="xp-line"><b>+${xp} ${t('xp')}</b><span>${t('level')} ${after.level}${after.level > before.level ? ' ▲' : ''}</span></div>
             <div class="xp-bar"><div class="xp-fill" style="width:${(after.into / after.need) * 100}%"></div></div>
           </div>
           <div class="res-actions">
+            <button class="clip-btn" data-go="moments" ${this.lastReplay ? '' : 'disabled'}>🎬 ${t('bestMoments')}</button>
             ${this.lastWasOnline ? `<button class="online-btn" data-go="revenge">⚔ ${t('revenge')}</button>` : ''}
             <button class="play-btn" data-go="again">${t('playAgain')}</button>
             <button class="sec-btn" data-go="menu">${t('menu')}</button>
@@ -387,7 +436,9 @@ export class App {
       analytics.track('rematch_request', {});
       this.net?.send({ t: 'rematch' });
     });
-    this.on('[data-go="again"]', () => (wasOnline ? this.showOnline() : this.goMatchmaking()));
+    this.on('[data-go="moments"]', () => void this.showMoments());
+    if (daily) this.on('[data-go="dshare"]', () => void this.shareText(t('dailyText').replace('{s}', String(dailyPts)), `${location.origin}${location.pathname}?daily=${daily.date}`));
+    this.on('[data-go="again"]', () => (wasOnline ? this.showOnline() : daily ? this.showDaily(daily.date) : this.goMatchmaking()));
     this.on('[data-go="menu"]', () => this.goMenu());
   }
 
@@ -556,7 +607,14 @@ export class App {
         break;
       case 'end':
         this.session?.finishOnline(m.ranking, m.stats);
+        this.net?.send({ t: 'replay' });
         break;
+      case 'replay': {
+        this.lastReplay = m.data;
+        const b = this.screen.querySelector<HTMLButtonElement>('[data-go="moments"]');
+        if (b) b.disabled = false;
+        break;
+      }
       case 'rematch': {
         if (this.current !== 'results') break;
         const btn = this.screen.querySelector<HTMLButtonElement>('[data-go="revenge"]');
@@ -663,6 +721,130 @@ export class App {
       this.showOnline();
     });
     this.on('[data-l="share"]', () => void this.shareLink(link, m.code));
+  }
+
+  private showLab(rivalCode?: string | null): void {
+    this.set('lab', '<div class="lab-host"></div>');
+    new LabScreen(this.screen.querySelector<HTMLElement>('.lab-host')!, {
+      onBack: () => this.goMenu(),
+      flash: (s) => this.flash(s),
+      click: () => this.sfx.play('click'),
+      rivalCode,
+    });
+  }
+
+  private dailyBest(date: string): number {
+    try {
+      return Number(localStorage.getItem(`botinvasion.daily.${date}`)) || 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  /** Daily Challenge: same seed + objective for everyone on that UTC day. */
+  private showDaily(date: string): void {
+    this.daily = dailyChallenge(date);
+    const d = this.daily;
+    const best = this.dailyBest(date);
+    this.set(
+      'daily',
+      `<div class="daily">
+        <h2>📅 ${t('daily')}</h2>
+        <p class="d-date">${d.date}</p>
+        <div class="d-goal"><span>${t('dailyGoal')}</span><b>${t(`obj_${d.objective}` as StringKey)}</b></div>
+        <p class="netstate">${t('dailySame')}</p>
+        ${best ? `<p class="d-best">${t('dailyBest')} : <b>${best}</b></p>` : ''}
+        <div class="acts"><button class="play-btn" data-go="dplay">${t('play')}</button><button class="sec-btn" data-go="back">${t('back')}</button></div>
+      </div>`,
+    );
+    this.on('[data-go="dplay"]', () => {
+      this.dailyMode = true;
+      this.goMatchmaking();
+    });
+    this.on('[data-go="back"]', () => {
+      this.dailyMode = false;
+      this.goMenu();
+    });
+  }
+
+  private async shareText(text: string, url: string): Promise<void> {
+    analytics.track('invite_share', { channel: 'share' in navigator ? 'native' : 'copy' });
+    try {
+      if ('share' in navigator) {
+        await navigator.share({ title: 'BOT INVASION', text, url });
+        return;
+      }
+    } catch {
+      /* fall back to copy */
+    }
+    try {
+      await navigator.clipboard.writeText(`${text} ${url}`);
+      this.flash(t('linkCopied'));
+    } catch {
+      this.flash(url);
+    }
+  }
+
+  /** Viral Replay: best moments → vertical clip → native share / download. */
+  private async showMoments(): Promise<void> {
+    const replay = this.lastReplay;
+    if (!replay || this.clipBusy) return;
+    this.clipBusy = true;
+    const me = this.lastMe;
+    const box = document.createElement('div');
+    box.className = 'moments';
+    box.innerHTML = `<div class="mo-card"><h3>🎬 ${t('bestMoments')}</h3><p class="mo-status">${t('scanning')}</p><div class="mo-bar"><i></i></div><div class="mo-list"></div><div class="mo-preview"></div><div class="mo-acts"></div><button class="sec-btn mo-close">${t('back')}</button></div>`;
+    this.screen.append(box);
+    const status = box.querySelector<HTMLElement>('.mo-status')!;
+    const bar = box.querySelector<HTMLElement>('.mo-bar i')!;
+    let closed = false;
+    box.querySelector('.mo-close')!.addEventListener('click', () => {
+      closed = true;
+      this.clipBusy = false;
+      box.remove();
+    });
+    const scan = await scanHighlights(replay, me, (p) => (bar.style.width = `${Math.round(p * 100)}%`));
+    if (closed) return;
+    status.textContent = '';
+    box.querySelector('.mo-bar')!.remove();
+    const list = box.querySelector<HTMLElement>('.mo-list')!;
+    const fmt = (tick: number): string => {
+      const s = Math.max(0, Math.floor(tick / CONFIG.tickRate) - replay.setup.countdownSec);
+      return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    };
+    list.innerHTML = scan.highlights.map((h, i) => `<button class="mo-item" data-h="${i}"><b>${esc(caption(h))}</b><span>${fmt(h.startTick)} · ${Math.round((h.endTick - h.startTick) / CONFIG.tickRate)} s</span></button>`).join('');
+    list.querySelectorAll<HTMLButtonElement>('.mo-item').forEach((btn) =>
+      btn.addEventListener('click', async () => {
+        if (box.classList.contains('rec')) return;
+        box.classList.add('rec');
+        list.querySelectorAll('.mo-item').forEach((n) => n.classList.toggle('sel', n === btn));
+        const h = scan.highlights[Number(btn.dataset.h)]!;
+        status.textContent = t('makingClip');
+        const link = `${location.origin}${location.pathname}`.replace(/^https?:\/\//, '');
+        const clip: ClipResult = await recordClip(replay, h, me, {
+          colorblind: this.settings.colorblind,
+          finalRank: scan.finalRank,
+          link,
+          preview: box.querySelector<HTMLElement>('.mo-preview')!,
+          onProgress: (p) => (status.textContent = `${t('makingClip')} ${Math.round(p * 100)}%`),
+        });
+        box.classList.remove('rec');
+        if (closed) return;
+        analytics.track('replay_generated', { kind: h.kind, video: clip.video });
+        status.textContent = clip.video ? `${t('clipReady')} · ${(clip.blob.size / 1e6).toFixed(1)} MB` : t('noRecorder');
+        const acts = box.querySelector<HTMLElement>('.mo-acts')!;
+        acts.innerHTML = `<button class="play-btn" data-c="share">📲 ${t('shareClip')}</button><button class="sec-btn" data-c="dl">⬇ ${t('saveClip')}</button>`;
+        acts.querySelector('[data-c="share"]')!.addEventListener('click', async () => {
+          const res = await shareClip(clip, `${caption(h)} — BOT INVASION. ${t('clipCta')}`, `${location.origin}${location.pathname}`);
+          if (res !== 'cancelled') analytics.track('replay_shared', { channel: res });
+        });
+        acts.querySelector('[data-c="dl"]')!.addEventListener('click', () => {
+          downloadClip(clip);
+          analytics.track('replay_shared', { channel: 'download' });
+        });
+      }),
+    );
+    this.clipBusy = false;
   }
 
   private async shareLink(link: string, code: string): Promise<void> {

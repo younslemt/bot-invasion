@@ -63,8 +63,10 @@ export class Renderer {
   constructor(
     private readonly canvas: HTMLCanvasElement,
     private opts: RenderOptions,
+    fixedSize?: { w: number; h: number },
   ) {
     this.ctx = canvas.getContext('2d', { alpha: false })!;
+    this.fixedSize = fixedSize ?? null;
     this.setOptions(opts);
     this.resize();
   }
@@ -78,11 +80,16 @@ export class Renderer {
     return id < 0 ? NEUTRAL_TRIM : this.colors[id % this.colors.length]!;
   }
 
+  /** Fixed logical size (offscreen clip rendering); null = follow the canvas element. */
+  fixedSize: { w: number; h: number } | null = null;
+  /** Extra zoom (vertical clips frame the action closer). */
+  zoomMul = 1;
+
   resize(): void {
     const maxDpr = this.quality === 0 ? 2 : this.quality === 1 ? 1.5 : 1;
-    this.dpr = Math.min(maxDpr, window.devicePixelRatio || 1);
-    this.w = this.canvas.clientWidth || window.innerWidth;
-    this.h = this.canvas.clientHeight || window.innerHeight;
+    this.dpr = this.fixedSize ? 1 : Math.min(maxDpr, window.devicePixelRatio || 1);
+    this.w = this.fixedSize?.w ?? (this.canvas.clientWidth || window.innerWidth);
+    this.h = this.fixedSize?.h ?? (this.canvas.clientHeight || window.innerHeight);
     this.canvas.width = Math.round(this.w * this.dpr);
     this.canvas.height = Math.round(this.h * this.dpr);
   }
@@ -141,7 +148,7 @@ export class Renderer {
         ty += Math.sin(p.aimAngle) * 50;
       }
     }
-    const targetZoom = Math.min(this.w, this.h) / this.targetVisible(world);
+    const targetZoom = (Math.min(this.w, this.h) / this.targetVisible(world)) * this.zoomMul;
     const k = 1 - Math.exp(-dt * (this.opts.demo ? 1 : 7));
     this.camX += (tx - this.camX) * k;
     this.camY += (ty - this.camY) * k;
@@ -164,7 +171,7 @@ export class Renderer {
 
   snapCamera(world: World): void {
     const p = world.players[this.opts.localId];
-    this.zoom = Math.min(this.w, this.h) / this.targetVisible(world);
+    this.zoom = (Math.min(this.w, this.h) / this.targetVisible(world)) * this.zoomMul;
     if (p && !this.opts.demo) {
       const c = world.core(p);
       this.camX = c.x;

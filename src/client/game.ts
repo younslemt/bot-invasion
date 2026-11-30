@@ -25,6 +25,7 @@ import { BTN, type MatchSetup, type WireSnapshot } from '../net/protocol.ts';
 
 export { AI_ROSTER } from '../shared/roster.ts';
 import { AI_ROSTER } from '../shared/roster.ts';
+import { quantiseInput, ReplayRecorder, type Replay } from '../sim/replay.ts';
 
 export interface MatchResult {
   ranking: RankEntry[];
@@ -32,6 +33,8 @@ export interface MatchResult {
   finalArmy: number;
   stats: PlayerStats;
   seed: number;
+  /** Deterministic input log (local matches; online ones arrive from the server). */
+  replay?: Replay;
 }
 
 export interface SessionOptions {
@@ -82,6 +85,8 @@ export class GameSession {
   private hist: { seq: number; x: number; y: number }[] = [];
   private lastInput = { mx: 0, my: 0, ax: 0, ay: 0, fire: false, hack: false, shield: false, dash: false };
   correctionPx = 0;
+  private recorder: ReplayRecorder | null = null;
+  private replayLog: Replay | null = null;
 
   constructor(private readonly o: SessionOptions) {
     if (o.online) {
@@ -104,6 +109,7 @@ export class GameSession {
       for (let i = 1; i < o.players; i++) players.push({ name: AI_ROSTER[(i - 1) % AI_ROSTER.length]!.name, isAI: true, personality: AI_ROSTER[(i - 1) % AI_ROSTER.length]!.personality });
       this.world = new World({ seed: o.seed, players, durationSec: o.durationSec, countdownSec: o.demo ? 0 : undefined });
       if (o.debug && o.scenario) applyScenario(this.world, o.scenario);
+      else if (!o.demo) this.recorder = new ReplayRecorder({ seed: o.seed, players: players.map((p) => ({ name: p.name, isAI: p.isAI, personality: p.personality ?? 'opportunist' })), durationSec: o.durationSec ?? CONFIG.match.durationSec, countdownSec: CONFIG.match.countdownSec }, players.length);
     }
     this.fx.reduced = o.settings.reducedFx;
     o.renderer.setOptions({ reducedFx: o.settings.reducedFx, colorblind: o.settings.colorblind, localId: this.localId, demo: o.demo, youLabel: t('you') });
@@ -161,7 +167,8 @@ export class GameSession {
       let steps = 0;
       const s0 = performance.now();
       while (this.acc >= DT && steps < 4) {
-        if (this.input && !w.players[this.localId]!.isAI) w.setInput(this.localId, this.input.read());
+        if (this.input && !w.players[this.localId]!.isAI) w.setInput(this.localId, quantiseInput(this.input.read()));
+        this.recorder?.record(w);
         w.step();
         this.handleEvents(w.events, now);
         this.acc -= DT;
@@ -417,7 +424,8 @@ export class GameSession {
     const w = this.world;
     const p = w.players[this.localId]!;
     const ranking = w.getRanking();
-    return { ranking, localRank: ranking.find((r) => r.playerId === this.localId)!.rank, finalArmy: w.score(p), stats: { ...p.stats }, seed: w.seed };
+    if (this.recorder && w.phase === 'ended' && !this.replayLog) this.replayLog = this.recorder.finish(w);
+    return { ranking, localRank: ranking.find((r) => r.playerId === this.localId)!.rank, finalArmy: w.score(p), stats: { ...p.stats }, seed: w.seed, replay: this.replayLog ?? undefined };
   }
 
   private haptic(ms: number): void {
