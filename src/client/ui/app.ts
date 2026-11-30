@@ -14,7 +14,7 @@ import { analytics } from '../analytics.ts';
 import type { Replay } from '../../sim/replay.ts';
 import { dailyChallenge, dailyScore, isDailyDate, todayUtc, type DailyChallenge } from '../../shared/daily.ts';
 import { LabScreen } from '../lab.ts';
-import { caption, downloadClip, recordClip, scanHighlights, shareClip, type ClipResult } from '../clip.ts';
+import { caption, downloadClip, hostDownloads, recordClip, scanHighlights, shareClip, type ClipResult } from '../clip.ts';
 
 type ScreenName = 'splash' | 'menu' | 'matchmaking' | 'game' | 'results' | 'collection' | 'profile' | 'settings' | 'online' | 'lobby' | 'daily' | 'lab';
 
@@ -789,6 +789,7 @@ export class App {
   private async showMoments(): Promise<void> {
     const replay = this.lastReplay;
     if (!replay || this.clipBusy) return;
+    void hostDownloads();
     this.clipBusy = true;
     const me = this.lastMe;
     const box = document.createElement('div');
@@ -838,9 +839,8 @@ export class App {
           const res = await shareClip(clip, `${caption(h)} — BOT INVASION. ${t('clipCta')}`, `${location.origin}${location.pathname}`);
           if (res !== 'cancelled') analytics.track('replay_shared', { channel: res });
         });
-        acts.querySelector('[data-c="dl"]')!.addEventListener('click', () => {
-          downloadClip(clip);
-          analytics.track('replay_shared', { channel: 'download' });
+        acts.querySelector('[data-c="dl"]')!.addEventListener('click', async () => {
+          if (await downloadClip(clip)) analytics.track('replay_shared', { channel: 'download' });
         });
       }),
     );

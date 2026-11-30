@@ -291,15 +291,37 @@ export async function shareClip(clip: ClipResult, text: string, url: string): Pr
     try {
       await navigator.share({ files: [file], text, url });
       return 'shared';
-    } catch {
-      return 'cancelled';
+    } catch (e) {
+      // User dismissed the sheet → stop; share not permitted (e.g. embedded frame) → save instead.
+      if ((e as DOMException)?.name === 'AbortError') return 'cancelled';
     }
   }
-  downloadClip(clip, name);
-  return 'downloaded';
+  return (await downloadClip(clip, name)) ? 'downloaded' : 'cancelled';
 }
 
-export function downloadClip(clip: ClipResult, name = `bot-invasion-${Date.now()}.${clip.ext}`): void {
+interface DownloadsNs {
+  save(r: { filename: string; data: Blob }): Promise<{ status: string }>;
+}
+let downloadsNs: Promise<DownloadsNs | null> | null = null;
+/** Inside a claude.ai artifact, file saves go through the host's `downloads` capability. */
+export function hostDownloads(): Promise<DownloadsNs | null> {
+  if (!downloadsNs) {
+    const c = (window as unknown as { claude?: { use?: (n: string) => Promise<unknown> } }).claude;
+    downloadsNs = c?.use ? c.use('downloads').then((x) => (x as DownloadsNs | null) ?? null).catch(() => null) : Promise.resolve(null);
+  }
+  return downloadsNs;
+}
+
+export async function downloadClip(clip: ClipResult, name = `bot-invasion-${Date.now()}.${clip.ext}`): Promise<boolean> {
+  const host = await hostDownloads();
+  if (host) {
+    try {
+      await host.save({ filename: name, data: clip.blob });
+      return true;
+    } catch {
+      return false;
+    }
+  }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(clip.blob);
   a.download = name;
@@ -307,4 +329,5 @@ export function downloadClip(clip: ClipResult, name = `bot-invasion-${Date.now()
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 30_000);
+  return true;
 }
