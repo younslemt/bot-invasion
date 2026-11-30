@@ -34,11 +34,29 @@ async function assemble(js) {
   return out.length;
 }
 
+async function buildServer() {
+  // Authoritative game server bundled into one CommonJS file (ws included): `node dist/server.cjs`.
+  await build({
+    entryPoints: [join(root, 'src/server/main.ts')],
+    bundle: true,
+    platform: 'node',
+    format: 'cjs',
+    target: 'node20',
+    outfile: join(root, 'dist/server.cjs'),
+    external: ['bufferutil', 'utf-8-validate'],
+    legalComments: 'none',
+    logLevel: 'error',
+  });
+  const { stat } = await import('node:fs/promises');
+  return (await stat(join(root, 'dist/server.cjs'))).size;
+}
+
 if (!serve) {
   const t0 = Date.now();
   const res = await build(options);
   const size = await assemble(res.outputFiles[0].text);
-  console.log(`dist/index.html  ${(size / 1024).toFixed(1)} KiB  (${Date.now() - t0} ms)`);
+  const ssize = await buildServer();
+  console.log(`dist/index.html  ${(size / 1024).toFixed(1)} KiB · dist/server.cjs ${(ssize / 1024).toFixed(1)} KiB  (${Date.now() - t0} ms)`);
 } else {
   const ctx = await context({
     ...options,

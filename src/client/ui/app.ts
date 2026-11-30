@@ -8,8 +8,10 @@ import { renderPortrait } from '../render/sprites.ts';
 import { levelFromXp, loadProfile, loadSettings, saveProfile, saveSettings, type Profile, type Settings } from '../storage.ts';
 import { getLang, setLang, t, type StringKey } from '../strings.ts';
 import { Hud } from './hud.ts';
+import { defaultServerUrl, NetClient, normaliseServer } from '../net.ts';
+import type { MatchSetup, ServerMsg } from '../../net/protocol.ts';
 
-type ScreenName = 'splash' | 'menu' | 'matchmaking' | 'game' | 'results' | 'collection' | 'profile' | 'settings';
+type ScreenName = 'splash' | 'menu' | 'matchmaking' | 'game' | 'results' | 'collection' | 'profile' | 'settings' | 'online' | 'lobby';
 
 const CLASSES: UnitClass[] = ['worker', 'soldier', 'hacker', 'guardian', 'medic', 'golden'];
 const ROADMAP = ['SCOUT-X', 'SNIPER', 'BOMBER', 'ENGINEER', 'JAMMER', 'HEAVY'];
@@ -37,6 +39,9 @@ export class App {
   private readonly params = new URLSearchParams(window.location.search);
   private timers: number[] = [];
   private portraitOk = false;
+  private net: NetClient | null = null;
+  private netNotice = '';
+  private lastWasOnline = false;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -90,6 +95,13 @@ export class App {
 
   boot(): void {
     this.startDemo();
+    const join = this.params.get('join');
+    if (join && /^[A-Za-z0-9]{4}$/.test(join)) {
+      this.goMenu();
+      this.showOnline();
+      this.netAction({ t: 'join', code: join.toUpperCase() });
+      return;
+    }
     if (this.params.get('autoplay') === '1' || this.params.get('skipintro') === '1') {
       this.goMenu();
       if (this.params.get('autoplay') === '1') this.startMatch();
@@ -193,6 +205,7 @@ export class App {
     if (this.session) {
       this.session.stop();
       this.session = null;
+      if (this.net) this.net.send({ t: 'leave' });
     }
     this.hud.show(false);
     this.touchLayer.classList.add('hidden');
@@ -209,7 +222,10 @@ export class App {
          <div class="menu-left">
            <h1 class="logo small"><span>BOT</span><span>INVASION</span></h1>
            <p class="tagline">${t('tagline')}</p>
-           <button class="play-btn" data-go="play">${t('play')}</button>
+           <div class="btn-row">
+             <button class="play-btn" data-go="play">${t('play')}</button>
+             <button class="online-btn" data-go="online">${t('online')}</button>
+           </div>
            <p class="mode-label">${t('quickPlay')}</p>
          </div>
          <ol class="howto">
@@ -227,6 +243,7 @@ export class App {
        </div>`,
     );
     this.on('[data-go="play"]', () => this.goMatchmaking());
+    this.on('[data-go="online"]', () => this.showOnline());
     this.on('[data-go="collection"]', () => this.showCollection());
     this.on('[data-go="profile"]', () => this.showProfile());
     this.on('[data-go="settings"]', () => this.showSettings());
@@ -290,7 +307,8 @@ export class App {
   private openPause(): void {
     if (!this.session || this.current !== 'game') return;
     this.session.setPaused(true);
-    this.pauseEl.innerHTML = `<div class="panel"><h2>${t('paused')}</h2>
+    const onlineNote = this.net && this.current === 'game' && this.session?.online ? `<p class="notice">${t('menuOnline')}</p>` : '';
+    this.pauseEl.innerHTML = `<div class="panel"><h2>${t('paused')}</h2>${onlineNote}
       <button class="play-btn" data-p="resume">${t('resume')}</button>
       <button class="sec-btn" data-p="quit">${t('quit')}</button>
       <p class="help">${t('controlsHelp')}</p></div>`;
@@ -305,6 +323,7 @@ export class App {
   }
 
   private showResults(r: MatchResult): void {
+    this.lastWasOnline = !!this.session?.online;
     // Rewards are cosmetic progression only (XP): no currency, no gameplay advantage.
     const placeBonus = [80, 45, 25, 10, 0][r.localRank - 1] ?? 0;
     const xp = 25 + r.finalArmy + r.stats.stolen * 3 + r.stats.buildingsCaptured * 8 + r.stats.eventsWon * 12 + r.stats.highestTier * 6 + placeBonus;
@@ -355,7 +374,8 @@ export class App {
         </div>
       </div>`,
     );
-    this.on('[data-go="again"]', () => this.goMatchmaking());
+    const wasOnline = this.lastWasOnline;
+    this.on('[data-go="again"]', () => (wasOnline ? this.showOnline() : this.goMatchmaking()));
     this.on('[data-go="menu"]', () => this.goMenu());
   }
 
@@ -461,6 +481,215 @@ export class App {
       }),
     );
     this.on('[data-go="back"]', () => this.goMenu());
+  }
+
+  // ------------------------------------------------------------ online
+
+  private serverUrl(): string | null {
+    let saved: string | null = null;
+    try {
+      saved = localStorage.getItem('botinvasion.server');
+    } catch {
+      /* ignore */
+    }
+    return defaultServerUrl() ?? (saved ? normaliseServer(saved) : null);
+  }
+
+  private ensureNet(url: string): NetClient {
+    if (this.net && this.net.url === url && this.net.status !== 'closed') return this.net;
+    this.net?.close();
+    const net = new NetClient(url, this.profile.name);
+    net.handlers.status = (st) => {
+      this.netNotice = st === 'open' ? t('connected') : st === 'reconnecting' ? t('reconnecting') : st === 'connecting' ? t('connecting') : t('offline');
+      const el = this.screen.querySelector('.netstate');
+      if (el) {
+        el.textContent = this.netNotice;
+        el.className = `netstate ${st === 'open' ? 'ok' : st === 'closed' ? 'bad' : ''}`;
+      }
+    };
+    net.handlers.message = (m) => this.onNetMessage(m);
+    this.net = net;
+    net.connect();
+    return net;
+  }
+
+  private pendingAction: import('../../net/protocol.ts').ClientMsg | null = null;
+
+  /** Send a lobby action once the connection is welcomed. */
+  private netAction(msg: import('../../net/protocol.ts').ClientMsg): void {
+    const url = this.serverUrl();
+    if (!url) {
+      this.showOnline(t('noServer'));
+      return;
+    }
+    const net = this.ensureNet(url);
+    if (net.status === 'open' && net.token) net.send(msg);
+    else this.pendingAction = msg;
+  }
+
+  private onNetMessage(m: ServerMsg): void {
+    switch (m.t) {
+      case 'welcome':
+        if (this.pendingAction) {
+          this.net?.send(this.pendingAction);
+          this.pendingAction = null;
+        }
+        break;
+      case 'lobby':
+        this.showLobby(m);
+        break;
+      case 'start':
+        if (this.session?.online && m.resume) break;
+        this.startOnlineMatch(m);
+        break;
+      case 'end':
+        this.session?.finishOnline(m.ranking, m.stats);
+        break;
+      case 'error': {
+        const key = (`err_${m.code}` as StringKey) in { err_room_not_found: 1, err_room_full: 1, err_version: 1, err_server_full: 1 } ? (`err_${m.code}` as StringKey) : 'err_generic';
+        if (this.current === 'online' || this.current === 'lobby') this.showOnline(t(key));
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  showOnline(notice = ''): void {
+    const url = this.serverUrl();
+    const shown = url ? url.replace(/^wss?:\/\//, '').replace(/\/ws$/, '') : '';
+    this.set(
+      'online',
+      `<div class="page online">
+        <header><button class="icon-btn" data-go="back">‹</button><h2>${t('onlineTitle')}</h2><span class="netstate">${this.net ? this.netNotice : ''}</span></header>
+        ${notice ? `<p class="notice">${esc(notice)}</p>` : ''}
+        ${!url ? `<p class="notice">${t('noServer')}</p>` : ''}
+        <div class="row"><span class="netstate">${t('server')}</span><input class="srv" placeholder="192.168.1.20:8080" value="${esc(shown)}" /></div>
+        <div class="opts">
+          <button class="opt go" data-o="quick"><b>${t('quickOnline')}</b><span>${t('quickOnlineSub')}</span></button>
+          <button class="opt" data-o="create"><b>${t('createRoom')}</b><span>${t('createRoomSub')}</span></button>
+          <div class="opt"><b>${t('joinRoom')}</b><div class="row"><input class="code" maxlength="4" placeholder="${t('roomCode')}" /><button class="sec-btn" data-o="join">${t('joinRoom')}</button></div></div>
+        </div>
+      </div>`,
+    );
+    const srv = this.screen.querySelector<HTMLInputElement>('.srv')!;
+    srv.addEventListener('change', () => {
+      try {
+        localStorage.setItem('botinvasion.server', srv.value.trim());
+      } catch {
+        /* ignore */
+      }
+    });
+    const saveSrv = (): void => {
+      if (srv.value.trim() && !defaultServerUrl()) {
+        try {
+          localStorage.setItem('botinvasion.server', srv.value.trim());
+        } catch {
+          /* ignore */
+        }
+      }
+    };
+    this.on('[data-o="quick"]', () => {
+      saveSrv();
+      this.netAction({ t: 'quick' });
+    });
+    this.on('[data-o="create"]', () => {
+      saveSrv();
+      this.netAction({ t: 'create' });
+    });
+    this.on('[data-o="join"]', () => {
+      saveSrv();
+      const code = this.screen.querySelector<HTMLInputElement>('.code')!.value.trim().toUpperCase();
+      if (/^[A-Z0-9]{4}$/.test(code)) this.netAction({ t: 'join', code });
+    });
+    this.on('[data-go="back"]', () => {
+      this.net?.send({ t: 'leave' });
+      this.goMenu();
+    });
+  }
+
+  private showLobby(m: Extract<ServerMsg, { t: 'lobby' }>): void {
+    const cols = this.colors();
+    const rows: string[] = [];
+    for (let i = 0; i < m.capacity; i++) {
+      const sl = m.slots[i];
+      rows.push(
+        sl
+          ? `<li><i style="background:${cols[i]}"></i><span>${esc(sl.name)}${sl.you ? ` (${t('you')})` : ''}</span><em>${sl.host ? t('host') : ''}${sl.connected ? '' : ' ⚠'}</em></li>`
+          : `<li class="ai"><i style="background:${cols[i]}"></i><span>🤖 ${t('aiFill')}</span><em></em></li>`,
+      );
+    }
+    const link = `${location.origin}${location.pathname}?join=${m.code}`;
+    const when = m.startsIn !== null ? `${t('startsIn')} ${m.startsIn}s` : m.host ? '' : t('waitingHost');
+    this.set(
+      'lobby',
+      `<div class="lobby">
+        <div class="codebox"><span>${t('lobbyTitle')}</span><b>${m.code}</b><span class="netstate">${t('shareCode')}</span>
+          <div class="acts" style="justify-content:center"><button class="sec-btn" data-l="share">🔗 ${t('shareLink')}</button></div></div>
+        <div><ol>${rows.join('')}</ol>
+          <div class="acts">${m.host ? `<button class="play-btn" data-l="start">${t('startNow')}</button>` : ''}<span class="netstate">${when}</span><button class="sec-btn" data-l="leave">${t('leave')}</button></div></div>
+      </div>`,
+    );
+    this.on('[data-l="start"]', () => this.net?.send({ t: 'start' }));
+    this.on('[data-l="leave"]', () => {
+      this.net?.send({ t: 'leave' });
+      this.showOnline();
+    });
+    this.on('[data-l="share"]', () => void this.shareLink(link, m.code));
+  }
+
+  private async shareLink(link: string, code: string): Promise<void> {
+    const text = `${t('challengeText')} ${code}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'BOT INVASION', text, url: link });
+        return;
+      }
+    } catch {
+      /* fall back to copy */
+    }
+    try {
+      await navigator.clipboard.writeText(`${text} ${link}`);
+      this.flash(t('linkCopied'));
+    } catch {
+      this.flash(link);
+    }
+  }
+
+  private flash(text: string): void {
+    const n = document.createElement('div');
+    n.className = 'flash';
+    n.textContent = text;
+    this.root.append(n);
+    setTimeout(() => n.remove(), 2600);
+  }
+
+  private startOnlineMatch(setup: MatchSetup): void {
+    if (!this.net) return;
+    this.session?.stop();
+    this.stopDemo();
+    this.set('game', '');
+    this.hud.show(true);
+    this.touchLayer.classList.remove('hidden');
+    this.session = new GameSession({
+      seed: setup.seed,
+      demo: false,
+      autoplay: false,
+      firstMatch: this.profile.matches === 0,
+      playerName: this.profile.name,
+      players: setup.players.length,
+      settings: this.settings,
+      renderer: this.renderer,
+      touchLayer: this.touchLayer,
+      sticks: this.sticks,
+      hud: this.hud,
+      sfx: this.sfx,
+      debug: this.params.get('debug') === '1',
+      online: { client: this.net, setup },
+      onEnd: (r) => this.showResults(r),
+      onPauseRequest: () => (this.pauseEl.classList.contains('hidden') ? this.openPause() : this.closePause()),
+    });
+    this.session.start();
   }
 
   private applySettings(restartDemo: boolean): void {

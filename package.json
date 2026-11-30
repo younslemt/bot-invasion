@@ -1,8 +1,8 @@
 {
   "name": "bot-invasion",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
-  "description": "BOT INVASION — Connect. Infect. Conquer. Real-time multiplayer casual mobile game (Sprint 1 prototype).",
+  "description": "BOT INVASION \u2014 Connect. Infect. Conquer. Real-time multiplayer casual mobile game (Sprint 1 prototype).",
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "tsx --test tests/*.test.ts",
     "e2e": "node scripts/e2e.mjs",
-    "check": "npm run typecheck && npm test && npm run build"
+    "check": "npm run typecheck && npm test && npm run build",
+    "serve": "node dist/server.cjs"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
@@ -21,5 +22,8 @@
   },
   "engines": {
     "node": ">=20"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
   }
 }

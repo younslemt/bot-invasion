@@ -297,9 +297,9 @@ export class Renderer {
       if (p.followerCount === 0) continue;
       const col = this.color(p.id);
       ctx.beginPath();
-      for (let s = 0; s < p.followerCount; s++) {
-        const u = world.unit(p.followers[s]!)!;
-        if (u.link < 0) continue;
+      for (let s = 0; s < p.followers.length; s++) {
+        const u = world.unit(p.followers[s]!);
+        if (!u || u.link < 0) continue;
         const l = world.unit(u.link);
         if (!l || !l.active) continue;
         const [ax, ay] = this.lerpPos(u, alpha);
@@ -371,8 +371,9 @@ export class Renderer {
       ctx.strokeStyle = rgba('#FFFFFF', 0.35 * blink);
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      for (let s = 0; s < p.followerCount; s++) {
-        const u = world.unit(p.followers[s]!)!;
+      for (let s = 0; s < p.followers.length; s++) {
+        const u = world.unit(p.followers[s]!);
+        if (!u) continue;
         const [ux, uy] = this.lerpPos(u, alpha);
         if (!inView(ux, uy)) continue;
         ctx.moveTo(ux + u.radius + 4, uy);
@@ -734,12 +735,21 @@ export class Renderer {
     m.globalAlpha = 1;
     m.fillStyle = 'rgba(185,198,218,0.55)';
     for (const u of world.units) if (u.role === 'neutral' && u.active) m.fillRect(u.x * sx - 0.5, u.y * sy - 0.5, 1.5, 1.5);
-    for (const p of world.players) {
-      if (p.followerCount === 0) continue;
-      m.fillStyle = rgba(this.color(p.id), 0.7);
-      for (let i = 0; i < p.followerCount; i += 2) {
-        const u = world.unit(p.followers[i]!)!;
-        m.fillRect(u.x * sx - 0.75, u.y * sy - 0.75, 1.8, 1.8);
+    if (world.radar) {
+      // Online: coarse server-side radar of every army (x/10, y/10, owner triples).
+      const r = world.radar;
+      for (let i = 0; i + 2 < r.length; i += 3) {
+        m.fillStyle = rgba(this.color(r[i + 2]!), 0.7);
+        m.fillRect(r[i]! * 10 * sx - 0.75, r[i + 1]! * 10 * sy - 0.75, 1.8, 1.8);
+      }
+    } else {
+      for (const p of world.players) {
+        if (p.followerCount === 0) continue;
+        m.fillStyle = rgba(this.color(p.id), 0.7);
+        for (let i = 0; i < p.followers.length; i += 2) {
+          const u = world.unit(p.followers[i]!);
+          if (u) m.fillRect(u.x * sx - 0.75, u.y * sy - 0.75, 1.8, 1.8);
+        }
       }
     }
     const ev = world.arenaEvent;

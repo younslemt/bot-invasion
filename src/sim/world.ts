@@ -108,6 +108,8 @@ export class World {
 
   /** Presentation events produced during the last step() call. */
   readonly events: GameEvent[] = [];
+  /** Online client mirror only: coarse army radar from the server (x/10, y/10, owner). */
+  radar: number[] | null = null;
 
   constructor(opts: WorldOptions) {
     if (opts.players.length < 1 || opts.players.length > CONFIG.match.maxPlayers) {
@@ -270,6 +272,32 @@ export class World {
     this.units.push(u);
     this.byId.set(u.id, u);
     return u;
+  }
+
+  // ------------------------------------------------------------------ online mirror (client only)
+
+  /** Create or fetch a unit with a server-assigned id (client-side mirror of the authoritative world). */
+  mirrorUnit(id: number, cls: UnitClass, x: number, y: number): Unit {
+    let u = this.byId.get(id);
+    if (u) return u;
+    u = this.createUnit(cls, x, y);
+    this.byId.delete(u.id);
+    u.id = id;
+    this.byId.set(id, u);
+    this.nextId = Math.max(this.nextId, id + 1);
+    return u;
+  }
+
+  /** Drop mirrored units that the server no longer reports. */
+  mirrorPrune(keep: Set<number>): void {
+    let removed = false;
+    for (const u of this.units) {
+      if (!keep.has(u.id) && u.role !== 'commander') {
+        this.byId.delete(u.id);
+        removed = true;
+      }
+    }
+    if (removed) this.units = this.units.filter((u) => keep.has(u.id) || u.role === 'commander');
   }
 
   // ------------------------------------------------------------------ queries

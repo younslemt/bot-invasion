@@ -1,12 +1,15 @@
 /**
- * One match on the client: fixed-step simulation + interpolated rendering.
+ * One match on the client.
  *
- * LOCAL MODE: the authoritative World runs in the browser with AI
- * commanders. For online play (milestone 3) the World moves to a server
- * room; this class will send PlayerInput and render received snapshots.
+ * LOCAL MODE: the World runs in the browser (fixed 30 Hz step) with AI
+ * commanders.
+ * ONLINE MODE: the World is a mirror filled from server snapshots
+ * (interpolated); the client only sends inputs. The local commander is
+ * predicted for responsiveness and reconciled against the server using the
+ * acknowledged input sequence.
  */
 import { CONFIG, DT } from '../shared/config.ts';
-import type { GameEvent, PersonalityKind, PlayerStats, RankEntry } from '../shared/types.ts';
+import type { GameEvent, PlayerStats, RankEntry } from '../shared/types.ts';
 import { World, type PlayerSetup } from '../sim/world.ts';
 import type { Sfx } from './audio.ts';
 import { InputController } from './input.ts';
@@ -16,16 +19,12 @@ import type { Settings } from './storage.ts';
 import { t, type StringKey } from './strings.ts';
 import type { Hud } from './ui/hud.ts';
 import { applyScenario } from './scenarios.ts';
+import type { NetClient } from './net.ts';
+import { applySnapshot } from '../net/codec.ts';
+import { BTN, type MatchSetup, type WireSnapshot } from '../net/protocol.ts';
 
-export const AI_ROSTER: { name: string; personality: PersonalityKind }[] = [
-  { name: 'RAZOR', personality: 'aggressive' },
-  { name: 'MOGUL', personality: 'expansionist' },
-  { name: 'GLITCH', personality: 'hacker' },
-  { name: 'BASTION', personality: 'defender' },
-  { name: 'VULTURE', personality: 'opportunist' },
-  { name: 'NOVA', personality: 'aggressive' },
-  { name: 'PIXEL', personality: 'expansionist' },
-];
+export { AI_ROSTER } from '../shared/roster.ts';
+import { AI_ROSTER } from '../shared/roster.ts';
 
 export interface MatchResult {
   ranking: RankEntry[];
@@ -51,6 +50,7 @@ export interface SessionOptions {
   sfx: Sfx | null;
   debug: boolean;
   scenario?: string | null;
+  online?: { client: NetClient; setup: MatchSetup };
   onEnd?: (r: MatchResult) => void;
   onPauseRequest?: () => void;
 }
@@ -71,13 +71,40 @@ export class GameSession {
   private frameMsAvg = 16;
   simMsAvg = 0;
   private shotsFired = 0;
-  private readonly localId = 0;
+  private readonly localId: number;
+  // ---- online state
+  private readonly snapQueue: WireSnapshot[] = [];
+  private lastSnapAt = 0;
+  private snapIntervalMs = 66;
+  private seq = 0;
+  private lastSendAt = 0;
+  private pred: { x: number; y: number; vx: number; vy: number; ok: boolean } = { x: 0, y: 0, vx: 0, vy: 0, ok: false };
+  private hist: { seq: number; x: number; y: number }[] = [];
+  private lastInput = { mx: 0, my: 0, ax: 0, ay: 0, fire: false, hack: false, shield: false, dash: false };
+  correctionPx = 0;
 
   constructor(private readonly o: SessionOptions) {
-    const players: PlayerSetup[] = [{ name: o.demo ? 'ECHO' : o.playerName, isAI: o.demo || o.autoplay, personality: 'opportunist' }];
-    for (let i = 1; i < o.players; i++) players.push({ name: AI_ROSTER[(i - 1) % AI_ROSTER.length]!.name, isAI: true, personality: AI_ROSTER[(i - 1) % AI_ROSTER.length]!.personality });
-    this.world = new World({ seed: o.seed, players, durationSec: o.durationSec, countdownSec: o.demo ? 0 : undefined });
-    if (o.debug && o.scenario) applyScenario(this.world, o.scenario);
+    if (o.online) {
+      const st = o.online.setup;
+      this.localId = st.you;
+      this.snapIntervalMs = (st.snapshotEvery * 1000) / CONFIG.tickRate;
+      this.world = new World({
+        seed: st.seed,
+        players: st.players.map((p) => ({ name: p.name, isAI: p.isAI, personality: p.personality })),
+        durationSec: st.durationSec,
+        countdownSec: st.countdownSec,
+        initialNeutrals: 0,
+        disableSpawning: true,
+        disableEvents: true,
+      });
+      o.online.client.handlers.snapshot = (snap) => this.snapQueue.push(snap);
+    } else {
+      this.localId = 0;
+      const players: PlayerSetup[] = [{ name: o.demo ? 'ECHO' : o.playerName, isAI: o.demo || o.autoplay, personality: 'opportunist' }];
+      for (let i = 1; i < o.players; i++) players.push({ name: AI_ROSTER[(i - 1) % AI_ROSTER.length]!.name, isAI: true, personality: AI_ROSTER[(i - 1) % AI_ROSTER.length]!.personality });
+      this.world = new World({ seed: o.seed, players, durationSec: o.durationSec, countdownSec: o.demo ? 0 : undefined });
+      if (o.debug && o.scenario) applyScenario(this.world, o.scenario);
+    }
     this.fx.reduced = o.settings.reducedFx;
     o.renderer.setOptions({ reducedFx: o.settings.reducedFx, colorblind: o.settings.colorblind, localId: this.localId, demo: o.demo, youLabel: t('you') });
     o.renderer.snapCamera(this.world);
@@ -125,7 +152,11 @@ export class GameSession {
     this.frameMsAvg += (dt * 1000 - this.frameMsAvg) * 0.05;
     this.fps = 1000 / Math.max(1, this.frameMsAvg);
     const w = this.world;
-    if (!this.paused) {
+    let alphaOnline = -1;
+    if (this.o.online) {
+      alphaOnline = this.netFrame(now, dt);
+      this.fx.update(dt);
+    } else if (!this.paused) {
       this.acc += dt;
       let steps = 0;
       const s0 = performance.now();
@@ -145,7 +176,7 @@ export class GameSession {
       this.o.onEnd?.(this.result());
       return;
     }
-    const alpha = this.paused ? 1 : Math.min(1, this.acc / DT);
+    const alpha = alphaOnline >= 0 ? alphaOnline : this.paused ? 1 : Math.min(1, this.acc / DT);
     this.o.renderer.render(w, alpha, this.fx, dt, now);
     if (!this.o.demo) this.o.renderer.trackFps(this.fps, now);
 
@@ -161,9 +192,13 @@ export class GameSession {
         }
       }
       this.hints(now);
+      if (this.o.online) {
+        const c = this.o.online.client;
+        hud.setNet(c.status === 'open' ? `● ${Math.round(c.rtt)} ms` : t('reconnecting'), c.status !== 'open');
+      } else hud.setNet(null);
       hud.setFps(this.o.debug ? `${this.fps.toFixed(0)} fps · sim ${this.simMsAvg.toFixed(2)} ms · ${w.units.length} units · q${this.o.renderer.quality}` : null);
     }
-    if (w.phase === 'ended' && !this.endFired) {
+    if (w.phase === 'ended' && !this.endFired && !this.o.online) {
       if (this.endAt === 0) {
         this.endAt = now + 1800;
         const res = this.result();
@@ -195,6 +230,123 @@ export class GameSession {
     };
     this.raf = requestAnimationFrame(this.frame);
   };
+
+  /** Online: apply snapshots, predict the local commander, send inputs. Returns render alpha. */
+  private netFrame(now: number, dt: number): number {
+    const w = this.world;
+    const net = this.o.online!.client;
+    const me = w.players[this.localId]!;
+    // 1. Inputs at ~30 Hz (button presses are latched by the InputController and the server).
+    if (this.input && now - this.lastSendAt >= 1000 / CONFIG.tickRate - 1) {
+      this.lastSendAt = now;
+      const inp = this.input.read();
+      this.lastInput = inp;
+      const b = (inp.fire ? BTN.fire : 0) | (inp.hack ? BTN.hack : 0) | (inp.shield ? BTN.shield : 0) | (inp.dash ? BTN.dash : 0);
+      const r = (v: number): number => Math.round(v * 1000) / 1000;
+      net.send({ t: 'i', s: ++this.seq, mx: r(inp.mx), my: r(inp.my), ax: r(inp.ax), ay: r(inp.ay), b });
+      if (this.pred.ok) {
+        this.hist.push({ seq: this.seq, x: this.pred.x, y: this.pred.y });
+        if (this.hist.length > 90) this.hist.shift();
+      }
+    }
+    // 2. Apply received snapshots.
+    let applied = false;
+    while (this.snapQueue.length) {
+      const snap = this.snapQueue.shift()!;
+      applySnapshot(w, snap, this.localId);
+      this.handleEvents(w.events, now);
+      this.reconcile(snap.ack);
+      applied = true;
+    }
+    if (applied) this.lastSnapAt = now;
+    // 3. Predict the local commander every frame.
+    const c = w.core(me);
+    if (me.alive && this.pred.ok) {
+      const inp = this.lastInput;
+      const spec = w.tierSpec(me);
+      let sp = CONFIG.commander.baseSpeed * spec.speedMult * (me.hackTarget >= 0 ? CONFIG.commander.hackingSpeedMult : 1);
+      if (w.isStunned(c)) sp = 0;
+      const k = 1 - Math.exp(-CONFIG.commander.accel * dt);
+      if (w.isDashing(me)) {
+        const m = Math.hypot(inp.mx, inp.my) || 1;
+        this.pred.vx = (inp.mx / m) * CONFIG.dash.speed;
+        this.pred.vy = (inp.my / m) * CONFIG.dash.speed;
+      } else {
+        this.pred.vx += (inp.mx * sp - this.pred.vx) * k;
+        this.pred.vy += (inp.my * sp - this.pred.vy) * k;
+      }
+      const pos = { x: this.pred.x + this.pred.vx * dt, y: this.pred.y + this.pred.vy * dt };
+      w.statics.resolve(pos, c.radius);
+      this.pred.x = pos.x;
+      this.pred.y = pos.y;
+      c.px = c.x = pos.x;
+      c.py = c.y = pos.y;
+      c.vx = this.pred.vx;
+      c.vy = this.pred.vy;
+      if (Math.hypot(c.vx, c.vy) > 25) c.angle = Math.atan2(c.vy, c.vx);
+      if (Math.hypot(inp.ax, inp.ay) > 0.15) {
+        me.aimAngle = Math.atan2(inp.ay, inp.ax);
+        me.lastAimTick = w.tick;
+      }
+      c.aim = me.aimAngle;
+    }
+    return Math.min(1, (now - this.lastSnapAt) / this.snapIntervalMs);
+  }
+
+  /** Compare the server position (at the acknowledged input) with our history; correct smoothly. */
+  private reconcile(ack: number): void {
+    const w = this.world;
+    const me = w.players[this.localId]!;
+    const c = w.core(me);
+    if (!me.alive) {
+      this.pred.ok = false;
+      this.hist = [];
+      return;
+    }
+    const sx = c.x;
+    const sy = c.y;
+    if (!this.pred.ok) {
+      this.pred = { x: sx, y: sy, vx: 0, vy: 0, ok: true };
+      this.hist = [];
+      return;
+    }
+    let h: { seq: number; x: number; y: number } | undefined;
+    while (this.hist.length && this.hist[0]!.seq <= ack) h = this.hist.shift();
+    const ex = sx - (h ? h.x : this.pred.x);
+    const ey = sy - (h ? h.y : this.pred.y);
+    const err = Math.hypot(ex, ey);
+    this.correctionPx += (err - this.correctionPx) * 0.1;
+    if (err > 160) {
+      this.pred.x = sx;
+      this.pred.y = sy;
+      this.hist = [];
+    } else {
+      this.pred.x += ex * 0.35;
+      this.pred.y += ey * 0.35;
+      for (const e of this.hist) {
+        e.x += ex * 0.35;
+        e.y += ey * 0.35;
+      }
+    }
+  }
+
+  /** Online: the server announced the final ranking. */
+  finishOnline(ranking: RankEntry[], stats: PlayerStats[]): void {
+    if (this.endFired) return;
+    this.endFired = true;
+    const me = this.localId;
+    const entry = ranking.find((r) => r.playerId === me)!;
+    this.o.sfx?.play(entry.rank === 1 ? 'victory' : 'defeat');
+    this.o.onEnd?.({ ranking, localRank: entry.rank, finalArmy: entry.robots, stats: stats[me] ?? this.world.players[me]!.stats, seed: this.world.seed });
+  }
+
+  get online(): boolean {
+    return !!this.o.online;
+  }
+
+  get playerId(): number {
+    return this.localId;
+  }
 
   /** Debug/e2e helpers (only with ?debug=1). */
   private debugInfo(): unknown {
@@ -235,6 +387,10 @@ export class GameSession {
       buildingsOwned: w.buildings.filter((b) => b.owner === p.id).length,
       event: w.arenaEvent ? { type: w.arenaEvent.type, phase: w.arenaEvent.phase } : null,
       energy: p.energy,
+      online: !!this.o.online,
+      rtt: this.o.online?.client.rtt ?? 0,
+      correction: this.correctionPx,
+      others: w.players.map((q) => ({ id: q.id, name: q.name, ai: q.isAI, alive: q.alive, x: w.core(q).x, y: w.core(q).y, army: q.followerCount })),
       pos: [c.x, c.y],
       aim: p.aimAngle,
       shotsFired: this.shotsFired,

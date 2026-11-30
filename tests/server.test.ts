@@ -1,0 +1,235 @@
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import WebSocket from 'ws';
+import { startServer, parseClientMsg, type RunningServer } from '../src/server/server.ts';
+import { applySnapshot, VIEW_HH, VIEW_HW } from '../src/net/codec.ts';
+import { PROTOCOL_VERSION, type ServerMsg, type WireSnapshot } from '../src/net/protocol.ts';
+import { World } from '../src/sim/world.ts';
+import { CONFIG } from '../src/shared/config.ts';
+
+const servers: RunningServer[] = [];
+after(async () => {
+  for (const s of servers) await s.close();
+});
+
+async function server(room: Record<string, number> = {}): Promise<RunningServer> {
+  const s = await startServer({ port: 0, host: '127.0.0.1', room: { durationSec: 6, countdownSec: 1, quickWaitMs: 300, linger: 2000, ...room }, log: () => undefined });
+  servers.push(s);
+  return s;
+}
+
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+interface Client {
+  ws: WebSocket;
+  msgs: ServerMsg[];
+  send(o: unknown): void;
+  raw(s: string): void;
+  wait<T extends ServerMsg['t']>(t: T, ms?: number, pred?: (m: Extract<ServerMsg, { t: T }>) => boolean): Promise<Extract<ServerMsg, { t: T }>>;
+  closed: Promise<number>;
+}
+
+async function client(port: number, name: string, token?: string): Promise<Client> {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+  const msgs: ServerMsg[] = [];
+  ws.on('message', (d: Buffer) => msgs.push(JSON.parse(d.toString()) as ServerMsg));
+  const closed = new Promise<number>((r) => ws.on('close', (code: number) => r(code)));
+  await new Promise<void>((r, j) => {
+    ws.on('open', () => r());
+    ws.on('error', (e: Error) => j(e));
+  });
+  const c: Client = {
+    ws,
+    msgs,
+    send: (o) => ws.send(JSON.stringify(o)),
+    raw: (s) => ws.send(s),
+    closed,
+    wait: async (t, ms = 5000, pred) => {
+      const t0 = Date.now();
+      for (;;) {
+        const m = msgs.find((x) => x.t === t && (!pred || pred(x as never))) as never;
+        if (m) return m;
+        if (Date.now() - t0 > ms) throw new Error(`timeout waiting for ${t}; got ${[...new Set(msgs.map((x) => x.t))].join(',')}`);
+        await sleep(20);
+      }
+    },
+  };
+  c.send({ t: 'hello', v: PROTOCOL_VERSION, name, token });
+  return c;
+}
+
+const snaps = (c: Client): WireSnapshot[] => c.msgs.filter((m): m is WireSnapshot => m.t === 's');
+
+test('protocol: strict message validation', () => {
+  assert.equal(parseClientMsg('not json'), null);
+  assert.equal(parseClientMsg('[]'), null);
+  assert.equal(parseClientMsg('{"t":"nope"}'), null);
+  assert.equal(parseClientMsg('{"t":"i","s":1,"mx":"x","my":0,"ax":0,"ay":0,"b":0}'), null);
+  assert.equal(parseClientMsg('{"t":"i","s":1,"mx":0,"my":0,"ax":0,"ay":0,"b":99}'), null);
+  assert.equal(parseClientMsg('{"t":"join","code":"<script>"}'), null);
+  const m = parseClientMsg('{"t":"i","s":3,"mx":50,"my":0,"ax":0,"ay":-1,"b":3}');
+  assert.deepEqual(m, { t: 'i', s: 3, mx: 1, my: 0, ax: 0, ay: -1, b: 3 });
+  const h = parseClientMsg('{"t":"hello","v":1,"name":"<b>Évil</b> name too long"}');
+  assert.ok(h && h.t === 'hello' && !/[<>]/.test(h.name) && h.name.length <= 12);
+});
+
+test('server: health endpoint and wrong protocol version', async () => {
+  const s = await server();
+  const res = await fetch(`http://127.0.0.1:${s.port}/health`);
+  const body = (await res.json()) as { ok: boolean };
+  assert.equal(body.ok, true);
+  const c = await client(s.port, 'Old');
+  c.send({ t: 'hello', v: 999, name: 'x' });
+  const ws = new WebSocket(`ws://127.0.0.1:${s.port}/ws`);
+  await new Promise<void>((r) => ws.on('open', () => r()));
+  ws.send(JSON.stringify({ t: 'hello', v: 999, name: 'x' }));
+  const code = await new Promise<number>((r) => ws.on('close', (k: number) => r(k)));
+  assert.equal(code, 4000);
+  c.ws.close();
+});
+
+test('quick match: two humans + AI fill, authoritative movement, acknowledged inputs, match end', async () => {
+  const s = await server();
+  const a = await client(s.port, 'Alice');
+  const b = await client(s.port, 'Bob');
+  await a.wait('welcome');
+  await b.wait('welcome');
+  a.send({ t: 'quick' });
+  b.send({ t: 'quick' });
+  const sa = await a.wait('start');
+  const sb = await b.wait('start');
+  assert.notEqual(sa.you, sb.you);
+  assert.equal(sa.players.length, CONFIG.match.playerCount);
+  assert.equal(sa.players.filter((p) => p.isAI).length, CONFIG.match.playerCount - 2, 'AI fill clearly flagged');
+  assert.equal(sa.seed, sb.seed);
+  await a.wait('s', 3000, (m) => m.ph === 1);
+  const first = snaps(a).at(-1)!;
+  const x0 = first.u.find((u) => u[0] === sa.you + 1)![3]!;
+  let seq = 0;
+  const t0 = Date.now();
+  while (Date.now() - t0 < 1500) {
+    a.send({ t: 'i', s: ++seq, mx: 50, my: 0, ax: 0, ay: -1, b: 0 }); // mx clamped to 1
+    await sleep(33);
+  }
+  await sleep(150);
+  const last = snaps(a).at(-1)!;
+  const x1 = last.u.find((u) => u[0] === sa.you + 1)![3]!;
+  const maxSpeed = CONFIG.commander.baseSpeed * CONFIG.tiers[0]!.speedMult;
+  assert.ok(x1 - x0 > 100, `commander moved (${x1 - x0})`);
+  assert.ok(x1 - x0 <= maxSpeed * 1.75, `speed bounded by the server (${x1 - x0})`);
+  assert.ok(last.ack > 30 && last.ack <= seq, `inputs acknowledged (${last.ack}/${seq})`);
+  // Interest management: everything but commanders lies near the player.
+  const me = last.u.find((u) => u[0] === sa.you + 1)!;
+  for (const u of last.u) {
+    if (u[1]! % 3 === 2) continue;
+    assert.ok(Math.abs(u[3]! - me[3]!) <= VIEW_HW + 1 && Math.abs(u[4]! - me[4]!) <= VIEW_HH + 1);
+  }
+  const end = await a.wait('end', 9000);
+  await b.wait('end', 2000);
+  assert.equal(end.ranking.length, CONFIG.match.playerCount);
+  a.ws.close();
+  b.ws.close();
+});
+
+test('private room: code, join, host-only start, unknown code', async () => {
+  const s = await server();
+  const host = await client(s.port, 'Host');
+  const guest = await client(s.port, 'Guest');
+  const intruder = await client(s.port, 'Nope');
+  await host.wait('welcome');
+  host.send({ t: 'create' });
+  const lobby = await host.wait('lobby');
+  assert.equal(lobby.private, true);
+  assert.ok(/^[A-Z0-9]{4}$/.test(lobby.code));
+  assert.equal(lobby.startsIn, null, 'private rooms wait for the host');
+  await guest.wait('welcome');
+  guest.send({ t: 'join', code: lobby.code.toLowerCase() });
+  await guest.wait('lobby', 3000, (m) => m.slots.length === 2);
+  guest.send({ t: 'start' });
+  const err = await guest.wait('error');
+  assert.equal(err.code, 'not_host');
+  await intruder.wait('welcome');
+  intruder.send({ t: 'join', code: 'ZZZZ' });
+  assert.equal((await intruder.wait('error')).code, 'room_not_found');
+  host.send({ t: 'start' });
+  const st = await guest.wait('start');
+  assert.equal(st.code, lobby.code);
+  assert.equal(st.players.filter((p) => !p.isAI).length, 2);
+  for (const c of [host, guest, intruder]) c.ws.close();
+});
+
+test('disconnect → AI substitution; reconnect with token → control restored', async () => {
+  const s = await server({ durationSec: 20 });
+  const a = await client(s.port, 'Alice');
+  const b = await client(s.port, 'Bob');
+  const wa = await a.wait('welcome');
+  await b.wait('welcome');
+  a.send({ t: 'create' });
+  const lobby = await a.wait('lobby');
+  b.send({ t: 'join', code: lobby.code });
+  await a.wait('lobby', 3000, (m) => m.slots.length === 2);
+  a.send({ t: 'start' });
+  const sa = await a.wait('start');
+  await b.wait('s', 3000);
+  a.ws.close();
+  await sleep(400);
+  const after1 = snaps(b).at(-1)!;
+  assert.equal(after1.p[sa.you]![12], 1, 'AI took over the disconnected player');
+  const a2 = await client(s.port, 'Alice', wa.token);
+  const w2 = await a2.wait('welcome');
+  assert.equal(w2.resumed, true);
+  const resume = await a2.wait('start');
+  assert.equal(resume.resume, true);
+  assert.equal(resume.you, sa.you);
+  await a2.wait('s', 3000);
+  await sleep(300);
+  assert.equal(snaps(b).at(-1)!.p[sa.you]![12], 0, 'human back in control');
+  a2.ws.close();
+  b.ws.close();
+});
+
+test('abuse: malformed spam, input flood and oversized payloads are contained', async () => {
+  const s = await server({ durationSec: 20 });
+  const c = await client(s.port, 'Spam');
+  await c.wait('welcome');
+  for (let i = 0; i < 10; i++) c.raw('{{garbage');
+  assert.ok(c.msgs.length >= 1);
+  await c.wait('error', 2000, (m) => m.code === 'bad_message');
+  const f = await client(s.port, 'Flood');
+  await f.wait('welcome');
+  f.send({ t: 'quick' });
+  await f.wait('start');
+  for (let i = 0; i < 900; i++) f.send({ t: 'i', s: i + 1, mx: 1, my: 0, ax: 0, ay: 0, b: 0 });
+  const code = await Promise.race([f.closed, sleep(3000).then(() => -1)]);
+  assert.ok(code === 1008 || f.msgs.some((m) => m.t === 'error' && m.code === 'rate_limit'), 'flood rate-limited');
+  const big = await client(s.port, 'Big');
+  await big.wait('welcome');
+  big.raw(JSON.stringify({ t: 'ping', c: 1, pad: 'x'.repeat(4000) }));
+  const bc = await Promise.race([big.closed, sleep(2000).then(() => -1)]);
+  assert.equal(bc, 1009, 'oversized frame closes the socket');
+  const res = await fetch(`http://127.0.0.1:${s.port}/health`);
+  assert.equal(res.status, 200, 'server still healthy');
+  c.ws.close();
+});
+
+test('client mirror: applying snapshots rebuilds a consistent world', async () => {
+  const s = await server({ durationSec: 20 });
+  const a = await client(s.port, 'Mirror');
+  await a.wait('welcome');
+  a.send({ t: 'quick' });
+  const st = await a.wait('start');
+  await a.wait('s', 3000, (m) => m.ph === 1);
+  await sleep(1500);
+  const mirror = new World({ seed: st.seed, players: st.players, durationSec: st.durationSec, countdownSec: st.countdownSec, initialNeutrals: 0, disableSpawning: true, disableEvents: true });
+  for (const snap of snaps(a)) applySnapshot(mirror, snap, st.you);
+  const last = snaps(a).at(-1)!;
+  assert.equal(mirror.tick, last.k);
+  assert.equal(mirror.units.filter((u) => u.active || u.role === 'commander').length >= last.u.length, true);
+  for (const u of last.u) {
+    const m = mirror.unit(u[0]!)!;
+    assert.equal(Math.round(m.x), u[3]);
+    assert.equal(Math.round(m.y), u[4]);
+  }
+  assert.equal(mirror.buildings.length, last.b.length);
+  a.ws.close();
+});

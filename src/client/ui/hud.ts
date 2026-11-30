@@ -42,6 +42,7 @@ export class Hud {
   private readonly toastEl: HTMLDivElement;
   private readonly feed: HTMLDivElement;
   private readonly fps: HTMLDivElement;
+  private readonly net: HTMLDivElement;
   private cache = new Map<string, string>();
   private toastUntil = 0;
   private centerUntil = 0;
@@ -96,7 +97,8 @@ export class Hud {
     this.toastEl = el('div', 'toast');
     this.feed = el('div', 'feed');
     this.fps = el('div', 'fps');
-    this.root.append(status, top, right, ab, this.center, this.toastEl, this.feed, this.fps);
+    this.net = el('div', 'net');
+    this.root.append(status, top, right, ab, this.center, this.toastEl, this.feed, this.fps, this.net);
     parent.append(this.root);
     window.addEventListener('resize', () => this.sizeMinimap());
   }
@@ -148,6 +150,15 @@ export class Hud {
     while (this.feed.childElementCount > 4) this.feed.lastElementChild!.remove();
     setTimeout(() => line.classList.add('out'), 3200);
     setTimeout(() => line.remove(), 3700);
+  }
+
+  /** Online connection indicator (null = local match). */
+  setNet(text: string | null, bad = false): void {
+    this.set('net', `${text}|${bad}`, () => {
+      this.net.textContent = text ?? '';
+      this.net.style.display = text ? 'block' : 'none';
+      this.net.classList.toggle('bad', bad);
+    });
   }
 
   setFps(text: string | null): void {
