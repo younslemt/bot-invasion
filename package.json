@@ -1,6 +1,6 @@
 {
   "name": "bot-invasion",
-  "version": "0.4.3-beta",
+  "version": "0.4.4-beta",
   "private": true,
   "description": "BOT INVASION \u2014 Connect. Infect. Conquer. Real-time multiplayer mobile action-strategy game (public beta).",
   "type": "module",

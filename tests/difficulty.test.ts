@@ -16,9 +16,14 @@ const soloPlayers = (human = true, skill?: 'novice' | 'average' | 'skilled') => 
   ...AI_ROSTER.slice(0, 4).map((r) => ({ name: r.name, isAI: true, personality: r.personality })),
 ];
 
-test('difficulty profiles: ordered from RECRUIT to OMEGA, decision-making only (no HP/damage knobs)', () => {
+test('difficulty profiles: ordered from RECRUIT to OMEGA; only the first level softens AI damage/hacks against humans', () => {
   const keys = Object.keys(DIFFICULTY_PROFILES.recruit).sort();
-  assert.deepEqual(keys, ['aimErrorRad', 'fightMult', 'fightRatioAdd', 'graceSec', 'hackMult', 'humanFocus', 'leadFactor', 'leaderPressure', 'mistakeChance', 'perceptionMult', 'pickupMult', 'reactionSec', 'shieldReaction', 'starterNeutrals', 'thinkMult']);
+  assert.deepEqual(keys, ['aimErrorRad', 'fightMult', 'fightRatioAdd', 'graceSec', 'hackMult', 'humanFocus', 'leadFactor', 'leaderPressure', 'mistakeChance', 'perceptionMult', 'pickupMult', 'reactionSec', 'shieldReaction', 'starterNeutrals', 'thinkMult', 'vsHumanDamageMult', 'vsHumanHackTimeMult']);
+  for (const d of DIFFICULTIES.filter((x) => x !== 'recruit')) {
+    assert.equal(DIFFICULTY_PROFILES[d].vsHumanDamageMult, 1, `${d}: same damage rules for everyone`);
+    assert.equal(DIFFICULTY_PROFILES[d].vsHumanHackTimeMult, 1);
+  }
+  assert.ok(DIFFICULTY_PROFILES.recruit.vsHumanDamageMult < 1 && DIFFICULTY_PROFILES.recruit.vsHumanHackTimeMult > 1);
   for (let i = 1; i < DIFFICULTIES.length; i++) {
     const a = DIFFICULTY_PROFILES[DIFFICULTIES[i - 1]!];
     const b = DIFFICULTY_PROFILES[DIFFICULTIES[i]!];
@@ -154,4 +159,25 @@ test('fairness: public rooms are COMMANDER; private rooms accept only valid diff
   assert.ok(parseClientMsg('{"t":"i","s":1,"mx":0,"my":0,"ax":1,"ay":0,"b":17}'));
   assert.equal(parseClientMsg('{"t":"i","s":1,"mx":0,"my":0,"ax":1,"ay":0,"b":63}') !== null, true);
   assert.equal(parseClientMsg('{"t":"i","s":1,"mx":0,"my":0,"ax":1,"ay":0,"b":64}'), null);
+});
+
+test('RECRUIT: AI shots hurt the human less and AI hacks on human robots take longer; COMMANDER unchanged', async () => {
+  const { damageUnit } = await import('../src/sim/combat.ts');
+  const { hackTimeSec } = await import('../src/sim/hacking.ts');
+  const lost = (d: Difficulty): [number, number] => {
+    const w = new World({ seed: 5, players: soloPlayers(), difficulty: d, countdownSec: 0 });
+    const me = w.players[0]!;
+    const ai = w.players[1]!;
+    const c = w.core(me);
+    const hp = c.hp;
+    damageUnit(w, c, 20, ai.id);
+    const r = w.createUnit('worker', c.x + 30, c.y);
+    w.addFollower(me, r);
+    w.rebuildGrid();
+    return [hp - c.hp, hackTimeSec(w, ai, r)];
+  };
+  const [dr, hr] = lost('recruit');
+  const [dc, hc] = lost('commander');
+  assert.ok(dr < dc * 0.6, `damage ${dr} vs ${dc}`);
+  assert.ok(hr > hc * 1.5, `hack time ${hr.toFixed(2)} vs ${hc.toFixed(2)}`);
 });

@@ -2,6 +2,12 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · versions [SemVer](https://semver.org/lang/fr/).
 
+## [0.4.4-beta] — 2026-12-04 — premier niveau plus facile
+### Modifié
+- RECRUE (niveau par défaut de la première partie) nettement plus facile : bots plus lents à réagir, visée moins précise, moins agressifs, piratent moins, ne ciblent presque pas le joueur, protection de départ 45 s (au lieu de 30), 14 robots neutres près du joueur (au lieu de 10).
+- RECRUE uniquement : les IA infligent 50 % de dégâts au joueur et mettent 1,8× plus de temps à pirater ses robots. COMMANDANT et au-dessus, ainsi que toutes les parties publiques en ligne, restent inchangés.
+- Simulation (8 graines) : joueur débutant simulé 88 % de victoires (50 % avant), jamais éliminé.
+
 ## [0.4.3-beta] — 2026-11-30 — combat mobile et chaos (branche de test, non déployée)
 ### Ajouté
 - Bouton FEU mobile : appui = tir sur l'ennemi le plus proche, maintien = tir continu avec ciblage assisté décidé par le serveur (cible visible, à portée, jamais à travers un bâtiment), glisser = visée manuelle ; multi-touch par identifiant de doigt, récupération après annulation / perte de focus. Réglages taille et opacité des commandes.

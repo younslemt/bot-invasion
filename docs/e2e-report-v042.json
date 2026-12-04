@@ -1,5 +1,5 @@
 {
-  "date": "2026-11-30T17:28:26.420Z",
+  "date": "2026-12-04T16:23:19.713Z",
   "checks": [
     {
       "name": "menu: 4 difficulty levels, RECRUIT selected by default",
@@ -34,7 +34,7 @@
     {
       "name": "robot availability: neutral robots near the player at the start",
       "pass": true,
-      "detail": "9 within 330 px"
+      "detail": "13 within 330 px"
     },
     {
       "name": "onboarding: step 1/7 MOVE shown without pausing the game",
@@ -44,7 +44,7 @@
     {
       "name": "onboarding: moving and recruiting advance the steps",
       "pass": true,
-      "detail": "army 2 · 3/7CONSTRUIS TON ARMÉEAtteins 5 robotsPASSER"
+      "detail": "army 4 · 3/7CONSTRUIS TON ARMÉEAtteins 5 robotsPASSER"
     },
     {
       "name": "onboarding: SKIP hides it",

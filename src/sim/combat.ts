@@ -11,6 +11,7 @@ import type { World } from './world.ts';
 import { interruptHack, cancelHack } from './hacking.ts';
 import { onCommanderKilled } from './events.ts';
 import { buffActive } from './chaos.ts';
+import { DIFFICULTY_PROFILES } from '../ai/difficulty.ts';
 
 export function stepCombat(w: World): void {
   commanderFire(w);
@@ -254,6 +255,8 @@ export function damageUnit(w: World, t: Unit, amount: number, by: number): boole
   }
   let red = guardianCover(w, t);
   if (t.role === 'commander') red += w.tierSpec(op).armor;
+  // First level only: AI seats hit human seats softer (factor 1 on every other level).
+  if (by >= 0 && op.humanSeat && !w.players[by]!.humanSeat) amount *= DIFFICULTY_PROFILES[w.difficulty].vsHumanDamageMult;
   const dmg = amount * (1 - Math.min(0.8, red));
   t.hp -= dmg;
   t.lastHitTick = w.tick;

@@ -15,6 +15,7 @@ import { angleDiff, dist2 } from '../shared/math.ts';
 import { NEUTRAL, type Player, type Unit } from '../shared/types.ts';
 import { buffActive } from './chaos.ts';
 import type { World } from './world.ts';
+import { DIFFICULTY_PROFILES } from '../ai/difficulty.ts';
 
 export function stepHacking(w: World): void {
   for (const p of w.players) {
@@ -105,7 +106,8 @@ export function hackTimeSec(w: World, p: Player, t: Unit): number {
   const hpFactor = h.minHpFactor + (1 - h.minHpFactor) * Math.max(0, t.hp / t.maxHp);
   const stunned = w.isStunned(t) ? h.stunnedTargetMult : 1;
   const overload = (w.overload ? CONFIG.match.overloadHackMult : 1) * (buffActive(w, p, 'hackBoost') ? CONFIG.chaos.effects.hackTimeMult : 1);
-  return (h.baseTimeSec * CONFIG.classes[t.cls].hackMult * hpFactor * (1 + resist) * (1 + network) * stunned * overload) / power;
+  const soft = owner.humanSeat && !p.humanSeat ? DIFFICULTY_PROFILES[w.difficulty].vsHumanHackTimeMult : 1;
+  return (h.baseTimeSec * CONFIG.classes[t.cls].hackMult * hpFactor * (1 + resist) * (1 + network) * stunned * overload * soft) / power;
 }
 
 export function cancelHack(w: World, p: Player, reason: 'range' | 'shield' | 'interrupted' | 'lost'): void {
