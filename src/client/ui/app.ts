@@ -18,7 +18,8 @@ import { LabScreen } from '../lab.ts';
 import { DIFFICULTIES, isDifficulty, nextDifficulty, PUBLIC_DIFFICULTY } from '../../ai/difficulty.ts';
 import type { Difficulty } from '../../shared/types.ts';
 import { caption, downloadClip, hostDownloads, recordClip, scanHighlights, shareClip, type ClipResult } from '../clip.ts';
-import { gameplayStart, gameplayStop, isPortal } from '../portal.ts';
+import { gameplayStart, gameplayStop, isPortal, onPortalMute, portalHappyTime, portalMuted, portalStore } from '../portal.ts';
+import { armyColor, megaColor, rankTitle, unlocksBetween, UNLOCKS } from '../unlocks.ts';
 
 type ScreenName = 'splash' | 'menu' | 'matchmaking' | 'game' | 'results' | 'collection' | 'profile' | 'settings' | 'online' | 'lobby' | 'daily' | 'lab';
 
@@ -65,7 +66,8 @@ export class App {
     const lp = this.params.get('lang');
     if (lp === 'fr' || lp === 'en') this.settings.lang = lp;
     setLang(this.settings.lang);
-    this.sfx.enabled = this.settings.sound;
+    this.sfx.enabled = this.settings.sound && !portalMuted();
+    onPortalMute(() => (this.sfx.enabled = this.settings.sound && !portalMuted()));
     this.sfx.setVolume(this.settings.volume);
     root.style.setProperty('--ctl-scale', String(this.settings.controlScale));
     root.style.setProperty('--ctl-alpha', String(this.settings.controlOpacity));
@@ -102,7 +104,7 @@ export class App {
     window.addEventListener('resize', onResize);
     window.addEventListener('orientationchange', onResize);
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden && this.session && this.current === 'game') this.openPause();
+      if (document.hidden && this.session && this.current === 'game') this.openPause(true);
     });
     this.hud.pauseBtn.addEventListener('click', () => this.openPause());
     root.addEventListener('pointerdown', () => this.sfx.unlock(), { capture: true });
@@ -148,6 +150,13 @@ export class App {
       if (this.params.get('autoplay') === '1') this.startMatch();
       return;
     }
+    if (isPortal) {
+      // Portals: no splash. A brand-new player lands straight in a first (RECRUIT) match
+      // with the onboarding coach; returning players get the menu (one click to play).
+      this.goMenu();
+      if (this.profile.matches === 0) this.startMatch();
+      return;
+    }
     this.showSplash();
   }
 
@@ -174,7 +183,14 @@ export class App {
   }
 
   private colors(): string[] {
-    return this.settings.colorblind ? PLAYER_COLORS_CB : PLAYER_COLORS;
+    if (this.settings.colorblind) return PLAYER_COLORS_CB;
+    const c = [...PLAYER_COLORS];
+    c[0] = armyColor(this.profile);
+    return c;
+  }
+
+  private cosmetics(): { army: string; mega: string } {
+    return { army: armyColor(this.profile), mega: megaColor(this.profile) };
   }
 
   private set(name: ScreenName, html: string): void {
@@ -257,7 +273,7 @@ export class App {
     this.set(
       'menu',
       `<div class="menu-top">
-         <button class="chip" data-go="profile"><b>${esc(this.profile.name)}</b><span>${t('level')} ${lvl.level}</span></button>
+         <button class="chip" data-go="profile"><b>${esc(this.profile.name)}</b><span>${t('level')} ${lvl.level} · ${esc(rankTitle(this.profile, getLang()))}</span></button>
          <span class="beta-chip" title="${t('version')}">${t('beta')}</span>
          <button class="icon-btn" data-go="settings" aria-label="${t('settings')}">⚙</button>
        </div>
@@ -374,6 +390,7 @@ export class App {
       debug: this.params.get('debug') === '1',
       scenario: this.params.get('scenario'),
       difficulty: this.dailyMode ? PUBLIC_DIFFICULTY : this.lastSoloDifficulty,
+      cosmetics: this.cosmetics(),
       onEnd: (r) => this.showResults(r),
       onPauseRequest: () => (this.session?.paused ? this.closePause() : this.openPause()),
     });
@@ -381,10 +398,11 @@ export class App {
     gameplayStart();
   }
 
-  private openPause(): void {
+  /** `fromBlur`: the tab was hidden — the platform tracks that itself, so no gameplayStop event. */
+  private openPause(fromBlur = false): void {
     if (!this.session || this.current !== 'game') return;
     this.session.setPaused(true);
-    gameplayStop();
+    if (!fromBlur) gameplayStop();
     const onlineNote = this.net && this.current === 'game' && this.session?.online ? `<p class="notice">${t('menuOnline')}</p>` : '';
     this.pauseEl.innerHTML = `<div class="panel"><h2>${t('paused')}</h2>${onlineNote}
       <button class="play-btn" data-p="resume">${t('resume')}</button>
@@ -421,6 +439,8 @@ export class App {
     this.profile.totalStolen += r.stats.stolen;
     saveProfile(this.profile);
     const after = levelFromXp(this.profile.xp);
+    const newUnlocks = unlocksBetween(before.level, after.level);
+    if (newUnlocks.length) portalHappyTime();
 
     this.session?.stop();
     this.session = null;
@@ -438,7 +458,7 @@ export class App {
       dailyPts = dailyScore(daily.objective, r.stats, r.finalArmy, r.localRank);
       const best = Math.max(dailyPts, this.dailyBest(daily.date));
       try {
-        localStorage.setItem(`botinvasion.daily.${daily.date}`, String(best));
+        portalStore.set(`botinvasion.daily.${daily.date}`, String(best));
       } catch {
         /* private mode */
       }
@@ -467,6 +487,7 @@ export class App {
           ${diffHtml}${dailyHtml}
           <div class="rewards">
             <div class="xp-line"><b>+${xp} ${t('xp')}</b><span>${t('level')} ${after.level}${after.level > before.level ? ' ▲' : ''}</span></div>
+            ${newUnlocks.length ? `<div class="unlocks"><b>${t('unlocked')}</b> ${newUnlocks.map((u) => `<span class="ul-chip" style="--c:${u.kind === 'title' ? '#FFC93C' : u.value}">${u.kind === 'army' ? t('ulArmy') : u.kind === 'mega' ? t('ulMega') : t('ulTitle')} · ${esc(u.name[getLang()])}</span>`).join('')}</div>` : ''}
             <div class="xp-bar"><div class="xp-fill" style="width:${(after.into / after.need) * 100}%"></div></div>
           </div>
           <div class="res-actions">
@@ -492,7 +513,8 @@ export class App {
         this.goMatchmaking();
       });
     if (daily) this.on('[data-go="dshare"]', () => void this.shareText(t('dailyText').replace('{s}', String(dailyPts)), `${location.origin}${location.pathname}?daily=${daily.date}`));
-    this.on('[data-go="again"]', () => (wasOnline ? this.showOnline() : daily ? this.showDaily(daily.date) : this.goMatchmaking()));
+    // Instant rematch: solo replays start straight away (no matchmaking screen).
+    this.on('[data-go="again"]', () => (wasOnline ? this.showOnline() : daily ? this.showDaily(daily.date) : this.startMatch()));
     this.on('[data-go="menu"]', () => this.goMenu());
   }
 
@@ -539,7 +561,28 @@ export class App {
           </div>
         </div>
         <div class="stats">${stat('matches', p.matches)}${stat('wins', p.wins)}${stat('bestArmy', p.bestNetwork)}${stat('recruited', p.totalCaptured)}${stat('totalStolen', p.totalStolen)}</div>
+        <h3 class="garage-h">${t('garage')} · ${esc(rankTitle(p, getLang()))}</h3>
+        ${(['army', 'mega'] as const)
+          .map(
+            (kind) => `<div class="garage-row"><span>${kind === 'army' ? t('ulArmy') : t('ulMega')}</span><div class="swatches">${UNLOCKS.filter((u) => u.kind === kind)
+              .map((u) => {
+                const open = u.level <= lvl.level;
+                const sel = (kind === 'army' ? armyColor(p) : megaColor(p)) === u.value;
+                return `<button class="swatch${sel ? ' sel' : ''}${open ? '' : ' locked'}" data-kind="${kind}" data-id="${u.id}" style="--c:${u.value}" ${open ? '' : 'disabled'} title="${esc(u.name[getLang()])}">${open ? '' : `<em>${u.level}</em>`}</button>`;
+              })
+              .join('')}</div></div>`,
+          )
+          .join('')}
+        <p class="help">${t('garageHelp')}</p>
       </div>`,
+    );
+    this.screen.querySelectorAll<HTMLButtonElement>('.swatch:not(.locked)').forEach((b) =>
+      b.addEventListener('click', () => {
+        if (b.dataset.kind === 'army') this.profile.armyColor = b.dataset.id;
+        else this.profile.megaColor = b.dataset.id;
+        saveProfile(this.profile);
+        this.showProfile();
+      }),
     );
     this.screen.querySelector('.por')!.append(renderPortrait({ tier: Math.min(7, Math.floor(lvl.level / 3)) }, this.colors()[0]!, 96));
     const input = this.screen.querySelector<HTMLInputElement>('.name-input')!;
@@ -865,7 +908,7 @@ export class App {
 
   private dailyBest(date: string): number {
     try {
-      return Number(localStorage.getItem(`botinvasion.daily.${date}`)) || 0;
+      return Number(portalStore.get(`botinvasion.daily.${date}`)) || 0;
     } catch {
       return 0;
     }
@@ -1036,7 +1079,7 @@ export class App {
   private applySettings(restartDemo: boolean): void {
     saveSettings(this.settings);
     setLang(this.settings.lang);
-    this.sfx.enabled = this.settings.sound;
+    this.sfx.enabled = this.settings.sound && !portalMuted();
     this.sfx.setVolume(this.settings.volume);
     this.root.classList.toggle('reduced', this.settings.reducedFx);
     this.root.style.setProperty('--ctl-scale', String(this.settings.controlScale));

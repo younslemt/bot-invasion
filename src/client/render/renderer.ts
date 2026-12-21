@@ -21,6 +21,8 @@ export interface RenderOptions {
   localId: number;
   demo: boolean;
   youLabel: string;
+  /** Unlocked cosmetic colour for the local player's army (solo only; ignored in colour-blind mode). */
+  myColor?: string;
 }
 
 const NEUTRAL_BODY = '#7D879C';
@@ -80,6 +82,7 @@ export class Renderer {
   }
 
   color(id: number): string {
+    if (id >= 0 && id === this.opts.localId && this.opts.myColor && !this.opts.colorblind && !this.opts.demo) return this.opts.myColor;
     return id < 0 ? NEUTRAL_TRIM : this.colors[id % this.colors.length]!;
   }
 
@@ -835,7 +838,7 @@ export class Renderer {
         ctx.textBaseline = 'middle';
         ctx.fillStyle = col;
         ctx.fillText(`${EVENT_ICONS[ev.type]}`, ex, ey);
-        ctx.font = '800 10px system-ui, sans-serif';
+        ctx.font = '800 11px system-ui, sans-serif';
         ctx.fillText(`${secs}s`, ex, ey + 16);
         ctx.textBaseline = 'bottom';
       }

@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-21T16:28:26.258Z",
+  "date": "2026-12-21T20:09:31.532Z",
   "checks": [
     {
       "name": "menu: 4 difficulty levels, RECRUIT selected by default",
@@ -64,7 +64,7 @@
     {
       "name": "results: difficulty shown",
       "pass": true,
-      "detail": "🤖 COMMANDANT"
+      "detail": "🤖 COMMANDANT · Prêt pour TITAN ?"
     },
     {
       "name": "no runtime errors",

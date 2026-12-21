@@ -1,7 +1,7 @@
 import { DEFAULT_SOLO_DIFFICULTY, isDifficulty } from '../ai/difficulty.ts';
 import type { Difficulty } from '../shared/types.ts';
 import type { Lang } from './strings.ts';
-import { isPortal } from './portal.ts';
+import { isPortal, portalLocale, portalStore } from './portal.ts';
 
 export interface Settings {
   sound: boolean;
@@ -31,6 +31,10 @@ export interface Profile {
   bestNetwork: number;
   totalCaptured: number;
   totalStolen: number;
+  /** Chosen cosmetic army colour id (see unlocks.ts). */
+  armyColor?: string;
+  /** Chosen MEGA PULSE colour id. */
+  megaColor?: string;
 }
 
 const SETTINGS_KEY = 'botinvasion.settings.v2';
@@ -38,7 +42,7 @@ const PROFILE_KEY = 'botinvasion.profile.v2';
 
 function read<T>(key: string, fallback: T): T {
   try {
-    const raw = window.localStorage.getItem(key);
+    const raw = portalStore.get(key);
     if (!raw) return fallback;
     return { ...fallback, ...(JSON.parse(raw) as Partial<T>) };
   } catch {
@@ -48,7 +52,7 @@ function read<T>(key: string, fallback: T): T {
 
 function write(key: string, value: unknown): void {
   try {
-    window.localStorage.setItem(key, JSON.stringify(value));
+    portalStore.set(key, JSON.stringify(value));
   } catch {
     /* storage unavailable (private mode, sandbox): keep in memory only */
   }
@@ -63,8 +67,8 @@ function coarsePointer(): boolean {
 }
 
 export function defaultLang(): Lang {
-  // Portal builds (CrazyGames…): English by default, French stays available in the settings.
-  if (isPortal) return 'en';
+  // Portal builds: the platform's locale (CrazyGames system info), English otherwise.
+  if (isPortal) return (portalLocale() ?? '').toLowerCase().startsWith('fr') ? 'fr' : 'en';
   try {
     return navigator.language.toLowerCase().startsWith('fr') ? 'fr' : 'en';
   } catch {

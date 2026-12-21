@@ -1,4 +1,5 @@
 import type { PlayerInput } from '../shared/types.ts';
+import { portalDevice } from './portal.ts';
 
 export interface InputSettings {
   /** Kept for compatibility (old aim stick threshold); the FIRE control fires on touch. */
@@ -77,7 +78,9 @@ export class InputController {
     // Touch UI: any touch-capable device shows the FIRE button (touchscreen PCs, tablets with
     // a keyboard, in-app viewers…), and the first real touch switches it on in any case.
     const root = document.documentElement;
-    const touchCapable = (navigator.maxTouchPoints ?? 0) > 0 || 'ontouchstart' in window || matchMedia('(any-pointer: coarse)').matches;
+    // On CrazyGames the SDK's device type decides (platform rule); elsewhere, touch capability.
+    const device = portalDevice();
+    const touchCapable = device ? device !== 'desktop' : (navigator.maxTouchPoints ?? 0) > 0 || 'ontouchstart' in window || matchMedia('(any-pointer: coarse)').matches;
     root.classList.toggle('touch-ui', touchCapable);
     on(window, 'pointerdown', (e) => {
       if (e.pointerType === 'touch' || e.pointerType === 'pen') root.classList.add('touch-ui');

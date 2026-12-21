@@ -59,6 +59,8 @@ export interface SessionOptions {
   scenario?: string | null;
   /** Solo AI difficulty (ignored online: the server decides). */
   difficulty?: Difficulty;
+  /** Unlocked cosmetics (solo): army colour and MEGA PULSE colour. */
+  cosmetics?: { army: string; mega: string };
   online?: { client: NetClient; setup: MatchSetup };
   onEnd?: (r: MatchResult) => void;
   onPauseRequest?: () => void;
@@ -120,7 +122,7 @@ export class GameSession {
       else if (!o.demo) this.recorder = new ReplayRecorder({ seed: o.seed, players: players.map((p) => ({ name: p.name, isAI: p.isAI, personality: p.personality ?? 'opportunist' })), durationSec: o.durationSec ?? CONFIG.match.durationSec, countdownSec: CONFIG.match.countdownSec, difficulty: this.world.difficulty }, players.length);
     }
     this.fx.reduced = o.settings.reducedFx;
-    o.renderer.setOptions({ reducedFx: o.settings.reducedFx, colorblind: o.settings.colorblind, localId: this.localId, demo: o.demo, youLabel: t('you') });
+    o.renderer.setOptions({ reducedFx: o.settings.reducedFx, colorblind: o.settings.colorblind, localId: this.localId, demo: o.demo, youLabel: t('you'), myColor: o.online ? undefined : o.cosmetics?.army });
     o.renderer.snapCamera(this.world);
 
     if (!o.demo) {
@@ -246,6 +248,7 @@ export class GameSession {
       hp: w.core(w.players[this.localId]!).hp,
       quality: this.o.renderer.quality,
       projectiles: w.projectiles.filter((p) => p.active).length,
+      soundOn: this.o.sfx?.enabled ?? false,
       invariants: this.o.debug ? w.checkInvariants() : undefined,
       dbg: this.o.debug ? this.debugInfo() : undefined,
     };
@@ -530,6 +533,7 @@ export class GameSession {
             sfx?.play('explosion', 0.7);
           } else {
             fx.burst(e.x, e.y, e.unitHit ? '#FFFFFF' : col, e.unitHit ? 6 : 4, 140, 2, 0.25);
+            if (e.unitHit) fx.burst(e.x, e.y, col, 3, 90, 1.6, 0.2);
             if (e.unitHit && e.owner === me) sfx?.play('hit', 0.8);
           }
           break;
@@ -539,8 +543,11 @@ export class GameSession {
           break;
         case 'destroyed': {
           fx.burst(e.x, e.y, '#FFB23E', 16, 220, 3, 0.55);
-          fx.debris(e.x, e.y, '#4A5268', 7);
-          fx.ring(e.x, e.y, r.color(e.owner), 4, 36, 0.3, 3);
+          fx.burst(e.x, e.y, r.color(e.owner), 10, 170, 2.4, 0.45);
+          fx.burst(e.x, e.y, '#FFFFFF', 5, 90, 3.4, 0.18);
+          fx.debris(e.x, e.y, '#4A5268', 9);
+          fx.ring(e.x, e.y, r.color(e.owner), 4, 42, 0.32, 3);
+          if (e.by === me && e.owner !== me) fx.addShake(1.5);
           fx.decal(e.x, e.y, 12);
           if (this.near(e.x, e.y)) sfx?.play('destroyed', e.owner === me || e.by === me ? 1 : 0.4);
           if (e.owner === me) this.haptic(15);
@@ -690,10 +697,12 @@ export class GameSession {
           break;
         case 'megaPulse': {
           const col = r.color(e.player);
-          fx.ring(e.x, e.y, '#FFC93C', 14, e.r, 0.6, 8);
+          const mc = e.player === me && this.o.cosmetics ? this.o.cosmetics.mega : '#FFC93C';
+          fx.ring(e.x, e.y, mc, 14, e.r, 0.6, 8);
           fx.ring(e.x, e.y, col, 8, e.r * 0.8, 0.45, 4);
           fx.ring(e.x, e.y, '#FFFFFF', 4, e.r * 0.45, 0.3, 3);
-          if (!fx.reduced) for (let k = 0; k < 18; k++) fx.flash(e.x, e.y, (k / 18) * Math.PI * 2, '#FFC93C', 3);
+          if (!fx.reduced) for (let k = 0; k < 18; k++) fx.flash(e.x, e.y, (k / 18) * Math.PI * 2, mc, 3);
+          fx.burst(e.x, e.y, mc, 40, 420, 3.2, 0.6);
           fx.addShake(e.player === me ? 12 : 5);
           if (e.player === me) {
             sfx?.play('mega');

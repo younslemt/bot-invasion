@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-21T16:30:04.384Z",
+  "date": "2026-12-21T20:11:08.152Z",
   "checks": [
     {
       "name": "portal: commander + army teleported to the linked portal",
@@ -29,17 +29,17 @@
     {
       "name": "crates: collected by walking onto them (move-only, no button)",
       "pass": true,
-      "detail": "6 pickups, 0 left"
+      "detail": "5 pickups, 0 left"
     },
     {
       "name": "crates: rewards applied (robots and/or boosts)",
       "pass": true,
-      "detail": "robots 0 → 10, boosts [0,0,729,0,0]"
+      "detail": "robots 0 → 3, boosts [276,310,0,276,276]"
     },
     {
       "name": "crates: boost chips with remaining seconds shown in the HUD",
       "pass": true,
-      "detail": "BOUCLIER+ 25s"
+      "detail": "CADENCE 10s | PIRATAGE 11s | VITESSE 10s | DÉGÂTS 10s"
     },
     {
       "name": "desktop: same pickups and portals rendered",

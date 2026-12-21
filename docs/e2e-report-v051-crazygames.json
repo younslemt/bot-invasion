@@ -1,0 +1,100 @@
+{
+  "date": "2026-12-21T20:12:17.392Z",
+  "checks": [
+    {
+      "name": "Data module: progress loaded from the CrazyGames account",
+      "pass": true,
+      "detail": "YOUNESNIVEAU 11 · LIEUTENANT"
+    },
+    {
+      "name": "locale from SDK system info (fr-FR → French)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "device type from SDK: mobile controls shown (FIRE) on a mouse browser",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "gameplayStart sent when the match starts",
+      "pass": true,
+      "detail": "{\"start\":1,\"stop\":0,\"happy\":0,\"ads\":0,\"sets\":{}}"
+    },
+    {
+      "name": "gameplayStop sent on the pause menu",
+      "pass": true,
+      "detail": "{\"start\":1,\"stop\":1,\"happy\":0,\"ads\":0,\"sets\":{}}"
+    },
+    {
+      "name": "locale en-US on a French browser → English",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "desktop device: no FIRE button",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "muteAudio=true silences the game",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "live settings change: sound back when the platform unmutes",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "live settings change: muted again",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "new player lands in gameplay with zero clicks (RECRUIT)",
+      "pass": true,
+      "detail": "3.1 s incl. countdown, recruit"
+    },
+    {
+      "name": "first match: onboarding coach shown",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "match result: XP written to the Data module",
+      "pass": true,
+      "detail": "xp 127"
+    },
+    {
+      "name": "level up shows the new unlock and triggers happytime once",
+      "pass": true,
+      "detail": "unlock block 1, happytime 1"
+    },
+    {
+      "name": "gameplayStop sent on the results screen",
+      "pass": true,
+      "detail": "{\"start\":1,\"stop\":1,\"happy\":1,\"ads\":0,\"sets\":{\"botinvasion.profile.v2\":1}}"
+    },
+    {
+      "name": "instant rematch: back in play without the matchmaking screen",
+      "pass": true,
+      "detail": "3.2 s incl. the 3 s countdown"
+    },
+    {
+      "name": "no ad requested (Basic Launch)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "garage: unlocked colour selected and saved; higher ones locked",
+      "pass": true,
+      "detail": "locked 4"
+    },
+    {
+      "name": "no runtime errors",
+      "pass": true,
+      "detail": ""
+    }
+  ]
+}

@@ -7,8 +7,8 @@ function boot(): void {
   // Block page-level gestures (pull-to-refresh, pinch-zoom) during play.
   document.addEventListener('gesturestart', (e) => e.preventDefault());
   document.addEventListener('contextmenu', (e) => e.preventDefault());
-  initPortal();
-  new App(root).boot();
+  // CrazyGames: the SDK init preloads saved progress, so the game boots after it (max 4 s).
+  void initPortal().then(() => new App(root).boot());
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

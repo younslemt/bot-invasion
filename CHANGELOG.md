@@ -2,6 +2,16 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · versions [SemVer](https://semver.org/lang/fr/).
 
+## [0.5.1-beta] — 2026-12-21 — dossier CrazyGames Basic Launch (branche, non déployée)
+### Ajouté
+- Progression permanente : déblocages cosmétiques par niveau (couleurs d'armée, couleurs de MEGA PULSE, grades), écran de personnalisation, déblocages affichés en fin de partie.
+- Intégration SDK CrazyGames : sauvegarde via le Data Module, coupure du son par la plateforme (au démarrage et en direct), type d'appareil et langue tirés des infos système, happytime sur les déblocages.
+- Nouveau joueur sur un portail : partie RECRUE lancée immédiatement avec le tutoriel. Revanche instantanée (sans écran de recherche).
+- Effets de combat renforcés (destructions, impacts, MEGA PULSE).
+- `npm run e2e:crazygames` (19 vérifications), `tests/unlocks.test.ts`, `docs/CRAZYGAMES_SUBMISSION.md`.
+### Modifié
+- Texte minimum 11 px ; `user-select: none` avec tous les préfixes ; pas d'événement gameplayStop lors d'un simple changement d'onglet.
+
 ## [0.5.0-beta] — 2026-12-21 — MEGA PULSE, version portail, kit de soumission
 ### Ajouté
 - MEGA PULSE : attaque spéciale qui se charge en combattant, en piratant et en ramassant des objets (environ 3 par partie, première vers 1 min). Onde de choc autour du commandant : dégâts, recul et paralysie des robots ennemis (les ouvriers survivent, prêts à être piratés). Bloquée par les boucliers, respecte la protection de départ. Bouton MEGA sur mobile, touche E ou R sur ordinateur. Les IA l'utilisent selon leur niveau.

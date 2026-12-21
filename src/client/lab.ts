@@ -26,6 +26,7 @@ import {
 import { EVAL_SEEDS, Evaluator, type Contestant } from '../ai/evaluate.ts';
 import { analytics } from './analytics.ts';
 import { lt } from './lab-text.ts';
+import { portalStore } from './portal.ts';
 
 interface Version {
   spec: AgentSpec;
@@ -43,7 +44,7 @@ const KEY = 'botinvasion.lab';
 
 function load(): LabState {
   try {
-    const o = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<LabState> | null;
+    const o = JSON.parse(portalStore.get(KEY) ?? 'null') as Partial<LabState> | null;
     if (o && typeof o === 'object') {
       return {
         xp: typeof o.xp === 'number' ? o.xp : 0,
@@ -61,7 +62,7 @@ function load(): LabState {
 
 function save(s: LabState): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(s));
+    portalStore.set(KEY, JSON.stringify(s));
   } catch {
     /* quota / private mode */
   }
