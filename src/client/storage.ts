@@ -1,6 +1,7 @@
 import { DEFAULT_SOLO_DIFFICULTY, isDifficulty } from '../ai/difficulty.ts';
 import type { Difficulty } from '../shared/types.ts';
 import type { Lang } from './strings.ts';
+import { isPortal } from './portal.ts';
 
 export interface Settings {
   sound: boolean;
@@ -62,6 +63,8 @@ function coarsePointer(): boolean {
 }
 
 export function defaultLang(): Lang {
+  // Portal builds (CrazyGames…): English by default, French stays available in the settings.
+  if (isPortal) return 'en';
   try {
     return navigator.language.toLowerCase().startsWith('fr') ? 'fr' : 'en';
   } catch {

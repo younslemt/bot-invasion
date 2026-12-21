@@ -18,7 +18,7 @@ const ok = (name, pass, detail = '') => {
   checks.push({ name, pass: !!pass, detail });
   console.log(`${pass ? '✔' : '✘'} ${name}${detail ? ` — ${detail}` : ''}`);
 };
-const PHONE = { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, locale: 'en-US' };
+const PHONE = { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, locale: 'fr-BE' }; // French browser: the portal build must still start in English
 const CG_MOBILE = { viewport: { width: 800, height: 450 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, locale: 'en-US' };
 const browser = await chromium.launch();
 const errors = [];
