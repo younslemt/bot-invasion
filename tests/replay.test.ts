@@ -34,9 +34,9 @@ function playRecorded(seed: number, durationSec: number, toggleAt = -1) {
     }
     for (const id of [0, 1]) {
       if (w.players[id]!.isAI) continue;
-      if (w.tick % 20 === 0) held[id] = rng.int(0, 15);
+      if (w.tick % 20 === 0) held[id] = rng.int(0, 31);
       const a = rng.range(-Math.PI, Math.PI);
-      w.setInput(id, quantiseInput({ mx: Math.cos(a) * rng.range(0, 1.2), my: Math.sin(a), ax: rng.range(-1, 1), ay: rng.range(-1, 1), fire: (held[id]! & 1) === 1, hack: (held[id]! & 2) === 2, shield: (held[id]! & 4) === 4, dash: (held[id]! & 8) === 8 }));
+      w.setInput(id, quantiseInput({ mx: Math.cos(a) * rng.range(0, 1.2), my: Math.sin(a), ax: rng.range(-1, 1), ay: rng.range(-1, 1), fire: (held[id]! & 1) === 1, hack: (held[id]! & 2) === 2, shield: (held[id]! & 4) === 4, dash: (held[id]! & 8) === 8, mega: (held[id]! & 16) === 16 }));
     }
     rec.record(w);
     w.step();

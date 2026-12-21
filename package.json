@@ -1,6 +1,6 @@
 {
   "name": "bot-invasion",
-  "version": "0.4.4-beta",
+  "version": "0.5.0-beta",
   "private": true,
   "description": "BOT INVASION \u2014 Connect. Infect. Conquer. Real-time multiplayer mobile action-strategy game (public beta).",
   "type": "module",
@@ -16,13 +16,15 @@
     "e2e:viral": "node scripts/e2e-viral.mjs",
     "start": "node dist/server.cjs",
     "e2e:beta": "node scripts/e2e-beta.mjs",
-    "e2e:all": "npm run e2e && npm run e2e:online && npm run e2e:viral && npm run e2e:beta && npm run e2e:gameplay && npm run e2e:controls && npm run e2e:chaos",
+    "e2e:all": "npm run e2e && npm run e2e:online && npm run e2e:viral && npm run e2e:beta && npm run e2e:gameplay && npm run e2e:controls && npm run e2e:chaos && npm run e2e:portal",
     "loadtest": "node scripts/loadtest.mjs",
     "icons": "node scripts/icons.mjs",
     "ci": "npm run typecheck && npm test && npm run build",
     "e2e:gameplay": "node scripts/e2e-gameplay.mjs",
     "balance": "tsx scripts/balance.mts",
-    "e2e:chaos": "node scripts/e2e-chaos.mjs"
+    "e2e:chaos": "node scripts/e2e-chaos.mjs",
+    "build:portal": "node scripts/build.mjs --portal=crazygames && node scripts/build.mjs --portal=itch",
+    "e2e:portal": "node scripts/e2e-portal.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.3",

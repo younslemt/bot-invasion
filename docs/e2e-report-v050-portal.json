@@ -1,0 +1,75 @@
+{
+  "date": "2026-12-21T16:30:31.204Z",
+  "checks": [
+    {
+      "name": "portal: no online mode in the menu",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portal: no install button nor link to our site",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portal: no statistics consent banner",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portal: English by default",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portal: no service worker registered",
+      "pass": true,
+      "detail": "0 call(s)"
+    },
+    {
+      "name": "MEGA: button visible and glowing when charged",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "MEGA: tap releases the shockwave and empties the gauge",
+      "pass": true,
+      "detail": "pulses 1, charge 0"
+    },
+    {
+      "name": "MEGA: button no longer glows after use",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "800x450: every button on screen",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "800x450: no buttons overlap",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "desktop: E key releases MEGA PULSE",
+      "pass": true,
+      "detail": "pulses 1"
+    },
+    {
+      "name": "site build: online mode still present",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "portal: no request outside the page (except the CrazyGames SDK)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "no runtime errors",
+      "pass": true,
+      "detail": ""
+    }
+  ]
+}

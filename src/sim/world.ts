@@ -40,6 +40,7 @@ import { stepCombat, killCommander } from './combat.ts';
 import { stepHacking } from './hacking.ts';
 import { createBuildings, energyBonus, stepBuildings } from './buildings.ts';
 import { stepEvents } from './events.ts';
+import { addMega, megaPulse } from './mega.ts';
 
 export interface PlayerSetup {
   name: string;
@@ -231,6 +232,8 @@ export class World {
       prevHack: false,
       prevShield: false,
       prevDash: false,
+      megaCharge: 0,
+      prevMega: false,
       aimAngle: toCenter,
       lastAimTick: -1000,
       lastFireTick: -1000,
@@ -266,6 +269,7 @@ export class World {
         defenses: 0,
         damageDealt: 0,
         pickups: 0,
+        megaPulses: 0,
       },
     };
     this.players.push(p);
@@ -476,6 +480,7 @@ export class World {
       hack: o.hack === true,
       shield: o.shield === true,
       dash: o.dash === true,
+      mega: o.mega === true,
       assist: o.assist === true,
       autoAim: o.autoAim === true,
     };
@@ -630,10 +635,14 @@ export class World {
     for (const p of this.players) {
       const shieldEdge = p.input.shield && !p.prevShield;
       const dashEdge = p.input.dash && !p.prevDash;
+      const megaEdge = !!p.input.mega && !p.prevMega;
       p.prevShield = p.input.shield;
       p.prevDash = p.input.dash;
+      p.prevMega = !!p.input.mega;
       if (!p.alive) continue;
       const c = this.core(p);
+      addMega(this, p, CONFIG.mega.passivePerSec / CONFIG.tickRate);
+      if (megaEdge) megaPulse(this, p);
       if (shieldEdge) {
         if (this.tick < p.shieldReadyAt) this.events.push({ t: 'denied', player: p.id, what: 'shield', reason: 'cooldown' });
         else if (!this.spend(p, sh.cost)) this.events.push({ t: 'denied', player: p.id, what: 'shield', reason: 'energy' });

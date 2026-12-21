@@ -47,7 +47,7 @@ function eventPos(w: World, e: GameEvent): [number, number] | null {
 export function filterEvents(w: World, events: readonly GameEvent[], me: number, fx: number, fy: number): GameEvent[] {
   const out: GameEvent[] = [];
   for (const e of events) {
-    if (e.t === 'commanderDown' || e.t === 'hackSuccess' || e.t === 'pickup' || e.t === 'pickupSpawn' || e.t === 'teleport' || e.t === 'emp') {
+    if (e.t === 'commanderDown' || e.t === 'hackSuccess' || e.t === 'pickup' || e.t === 'pickupSpawn' || e.t === 'teleport' || e.t === 'emp' || e.t === 'megaPulse') {
       out.push(e);
       continue;
     }
@@ -94,6 +94,7 @@ export function encodeSnapshot(w: World, me: number, ack: number, events: readon
       pl.portalId,
       pl.portalId >= 0 ? tick - pl.portalStart : 0,
       Math.max(0, pl.portalReadyAt - tick),
+      Math.floor(pl.megaCharge),
     ];
   });
   const mp = w.players[me]!;
@@ -181,6 +182,7 @@ export function applySnapshot(w: World, s: WireSnapshot, me: number): void {
       pl.portalStart = tick - a[22]!;
       pl.portalReadyAt = tick + a[23]!;
     }
+    if (a.length >= 25) pl.megaCharge = a[24]!;
   });
   w.pickups = (s.pk ?? []).map((q) => ({ id: q[0]!, kind: PICKUP_KINDS[q[1]!] ?? 'crate', rarity: q[2]!, x: q[3]!, y: q[4]!, expireTick: tick + q[5]! }));
   const mp = w.players[me];

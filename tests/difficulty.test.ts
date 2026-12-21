@@ -158,7 +158,7 @@ test('fairness: public rooms are COMMANDER; private rooms accept only valid diff
   assert.deepEqual(parseClientMsg('{"t":"create"}'), { t: 'create' });
   assert.ok(parseClientMsg('{"t":"i","s":1,"mx":0,"my":0,"ax":1,"ay":0,"b":17}'));
   assert.equal(parseClientMsg('{"t":"i","s":1,"mx":0,"my":0,"ax":1,"ay":0,"b":63}') !== null, true);
-  assert.equal(parseClientMsg('{"t":"i","s":1,"mx":0,"my":0,"ax":1,"ay":0,"b":64}'), null);
+  assert.equal(parseClientMsg('{"t":"i","s":1,"mx":0,"my":0,"ax":1,"ay":0,"b":128}'), null);
 });
 
 test('RECRUIT: AI shots hurt the human less and AI hacks on human robots take longer; COMMANDER unchanged', async () => {

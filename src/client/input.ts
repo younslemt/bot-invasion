@@ -35,7 +35,7 @@ const TAP_FIRE_MS = 160;
  *  never interrupt each other. Cancel, capture loss, blur and page hide
  *  release everything (no stuck movement or fire).
  * Desktop (unchanged): WASD/ZQSD or arrows to move, mouse to aim, left click
- *  to fire, right click / Q / F to hack, Space = shield, Shift = dash, Esc/P = pause.
+ *  to fire, right click / Q / F to hack, Space = shield, Shift = dash, E / R = MEGA PULSE, Esc/P = pause.
  */
 export class InputController {
   private codes = new Set<string>();
@@ -48,9 +48,11 @@ export class InputController {
   private hackHeld = false;
   private shieldHeld = false;
   private dashHeld = false;
+  private megaHeld = false;
   private hackLatch = false;
   private shieldLatch = false;
   private dashLatch = false;
+  private megaLatch = false;
   private usedMouse = false;
   private fireManual = false;
   private tapFireUntil = 0;
@@ -90,6 +92,7 @@ export class InputController {
         if (c === 'Space') this.shieldLatch = true;
         if (c === 'ShiftLeft' || c === 'ShiftRight') this.dashLatch = true;
         if (c === 'KeyQ' || c === 'KeyF') this.hackLatch = true;
+        if (c === 'KeyE' || c === 'KeyR') this.megaLatch = true;
       }
       this.codes.add(c);
     });
@@ -225,7 +228,7 @@ export class InputController {
   private releaseAll(): void {
     this.codes.clear();
     this.mouseFire = false;
-    this.hackHeld = this.shieldHeld = this.dashHeld = false;
+    this.hackHeld = this.shieldHeld = this.dashHeld = this.megaHeld = false;
     this.tapFireUntil = 0;
     this.release(this.left);
     this.release(this.right);
@@ -266,11 +269,12 @@ export class InputController {
     });
   }
 
-  bindButton(el: HTMLElement, which: 'hack' | 'shield' | 'dash', onPress: () => void): void {
+  bindButton(el: HTMLElement, which: 'hack' | 'shield' | 'dash' | 'mega', onPress: () => void): void {
     let pid: number | null = null;
     const set = (v: boolean): void => {
       if (which === 'hack') this.hackHeld = v;
       else if (which === 'shield') this.shieldHeld = v;
+      else if (which === 'mega') this.megaHeld = v;
       else this.dashHeld = v;
     };
     const down = (e: PointerEvent): void => {
@@ -281,6 +285,7 @@ export class InputController {
       set(true);
       if (which === 'hack') this.hackLatch = true;
       else if (which === 'shield') this.shieldLatch = true;
+      else if (which === 'mega') this.megaLatch = true;
       else this.dashLatch = true;
       onPress();
     };
@@ -347,9 +352,10 @@ export class InputController {
       hack: this.hackHeld || this.hackLatch || k.has('KeyQ') || k.has('KeyF'),
       shield: this.shieldHeld || this.shieldLatch || k.has('Space'),
       dash: this.dashHeld || this.dashLatch || k.has('ShiftLeft') || k.has('ShiftRight'),
+      mega: this.megaHeld || this.megaLatch || k.has('KeyE') || k.has('KeyR'),
       autoAim,
     };
-    this.hackLatch = this.shieldLatch = this.dashLatch = false;
+    this.hackLatch = this.shieldLatch = this.dashLatch = this.megaLatch = false;
     return out;
   }
 

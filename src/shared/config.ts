@@ -97,6 +97,13 @@ export const CONFIG = {
     guardianBonusMaxSec: 1.0,
   },
 
+  /**
+   * MEGA PULSE: rechargeable special attack. Charges by fighting, hacking and
+   * collecting; when full, one press releases a shockwave around the commander
+   * (damage + push + stun on enemy robots: workers survive, stunned, ready
+   * to be hacked). Same rules for everyone.
+   */
+  mega: { max: 100, passivePerSec: 0.5, perDamage: 0.06, perHack: 10, perPickup: 10, radius: 250, damage: 26, commanderDamage: 22, pushPx: 90, stunSec: 1.4 },
   energy: { max: 100, start: 60, regenPerSec: 5, padRegenPerSec: 20 },
 
   /** Commander evolution. Thresholds are follower counts. */

@@ -198,6 +198,12 @@ button { font-family: inherit; color: inherit; cursor: pointer; border: 0; }
 .ab-hack .glyph { color: var(--pink); }
 .ab-shield { width: 60px; height: 60px; right: 112px; bottom: 112px; border-color: rgba(255,255,255,0.6); }
 .ab-dash { width: 58px; height: 58px; right: 140px; bottom: 30px; border-color: rgba(53,232,255,0.6); }
+/* MEGA PULSE: charge gauge (the dark wedge shrinks), golden glow when ready. */
+.ab-mega { width: 62px; height: 62px; right: 172px; bottom: 150px; border-color: rgba(255,201,60,0.7); }
+.ab-mega .glyph { color: #FFC93C; }
+.ab-mega.ready { border-color: #FFC93C; animation: megaGlow 0.8s ease-in-out infinite alternate; }
+.ab-mega.ready .glyph { text-shadow: 0 0 12px #FFC93C; }
+@keyframes megaGlow { from { box-shadow: 0 0 10px rgba(255,201,60,0.5); } to { box-shadow: 0 0 30px rgba(255,201,60,1); transform: scale(1.06); } }
 /* FIRE: the largest control, under the right thumb. Hidden with a mouse (desktop keeps click-to-fire). */
 .ab-fire { width: 116px; height: 116px; right: 6px; bottom: 6px; border: 3px solid rgba(255,90,110,0.9); background: radial-gradient(circle at 40% 35%, rgba(255,140,150,0.45), rgba(150,20,40,0.55) 70%); box-shadow: 0 0 26px rgba(255,70,90,0.45); }
 .ab-fire .glyph { font-size: 34px; color: #fff; }
@@ -242,6 +248,7 @@ button { font-family: inherit; color: inherit; cursor: pointer; border: 0; }
   .ab-hack { width: 66px; height: 66px; bottom: 118px; }
   .ab-shield { width: 54px; height: 54px; right: 100px; bottom: 100px; }
   .ab-dash { width: 52px; height: 52px; right: 124px; bottom: 26px; }
+  .ab-mega { width: 54px; height: 54px; right: 156px; bottom: 134px; }
   .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .stat b { font-size: 17px; }
   .howto li { padding: 7px 11px; font-size: 13px; }

@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const serve = process.argv.includes('--serve');
+const portal = (process.argv.find((a) => a.startsWith('--portal=')) ?? '--portal=').split('=')[1];
+if (portal && !['crazygames', 'itch'].includes(portal)) throw new Error(`unknown portal ${portal}`);
 const port = Number((process.argv.find((a) => a.startsWith('--port=')) ?? '--port=5173').split('=')[1]);
 
 const options = {
@@ -22,7 +24,7 @@ const options = {
   write: false,
   legalComments: 'none',
   // Optional default game server for builds not served by it (Capacitor apps): BOT_SERVER_URL=https://jeu.example.com
-  define: { __SERVER_URL__: JSON.stringify(process.env.BOT_SERVER_URL ?? '') },
+  define: { __SERVER_URL__: JSON.stringify(process.env.BOT_SERVER_URL ?? ''), __PORTAL__: JSON.stringify(portal) },
 };
 
 const STATIC = ['manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png', 'favicon.png', 'privacy.html', 'terms.html'];
@@ -33,7 +35,15 @@ async function assemble(js) {
     readFile(join(root, 'src/client/styles.css'), 'utf8'),
   ]);
   const safeJs = js.replace(/<\/script/gi, '<\\/script');
-  const out = html.replace('/*__CSS__*/', () => css).replace('/*__JS__*/', () => safeJs);
+  let out = html.replace('/*__CSS__*/', () => css).replace('/*__JS__*/', () => safeJs);
+  if (portal) {
+    // Portal build: one self-contained page, no PWA files, no links to our own server.
+    out = out.replace(/<link rel="manifest"[^>]*>\s*/g, '').replace(/<link rel="(?:icon|apple-touch-icon)"[^>]*>\s*/g, '');
+    const dir = join(root, 'dist-portal', portal);
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, 'index.html'), out);
+    return out.length;
+  }
   await mkdir(join(root, 'dist'), { recursive: true });
   await writeFile(join(root, 'dist/index.html'), out);
   // PWA + legal pages served by the game server next to index.html. The service worker cache is keyed by the build hash.
@@ -65,6 +75,10 @@ if (!serve) {
   const t0 = Date.now();
   const res = await build(options);
   const size = await assemble(res.outputFiles[0].text);
+  if (portal) {
+    console.log(`dist-portal/${portal}/index.html  ${(size / 1024).toFixed(1)} KiB  (${Date.now() - t0} ms)`);
+    process.exit(0);
+  }
   const ssize = await buildServer();
   console.log(`dist/index.html  ${(size / 1024).toFixed(1)} KiB · dist/server.cjs ${(ssize / 1024).toFixed(1)} KiB  (${Date.now() - t0} ms)`);
 } else {

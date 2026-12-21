@@ -139,6 +139,7 @@ export class GameSession {
         this.input.bindButton(o.hud.hackBtn, 'hack', unlock);
         this.input.bindButton(o.hud.shieldBtn, 'shield', unlock);
         this.input.bindButton(o.hud.dashBtn, 'dash', unlock);
+        this.input.bindButton(o.hud.megaBtn, 'mega', unlock);
       }
     } else this.input = null;
   }
@@ -261,7 +262,7 @@ export class GameSession {
       this.lastSendAt = now;
       const inp = this.input.read();
       this.lastInput = inp;
-      const b = (inp.fire ? BTN.fire : 0) | (inp.hack ? BTN.hack : 0) | (inp.shield ? BTN.shield : 0) | (inp.dash ? BTN.dash : 0) | (this.o.settings.aimAssist ? BTN.assist : 0) | (inp.autoAim ? BTN.autoAim : 0);
+      const b = (inp.fire ? BTN.fire : 0) | (inp.hack ? BTN.hack : 0) | (inp.shield ? BTN.shield : 0) | (inp.dash ? BTN.dash : 0) | (this.o.settings.aimAssist ? BTN.assist : 0) | (inp.autoAim ? BTN.autoAim : 0) | (inp.mega ? BTN.mega : 0);
       const r = (v: number): number => Math.round(v * 1000) / 1000;
       net.send({ t: 'i', s: ++this.seq, mx: r(inp.mx), my: r(inp.my), ax: r(inp.ax), ay: r(inp.ay), b });
       if (this.pred.ok) {
@@ -425,6 +426,8 @@ export class GameSession {
       pickups: w.pickups.map((q) => ({ kind: q.kind, rarity: q.rarity, x: q.x, y: q.y })),
       buffs: p.buffs.map((t) => Math.max(0, t - w.tick)),
       pickupsTaken: p.stats.pickups,
+      mega: Math.floor(p.megaCharge),
+      megaPulses: p.stats.megaPulses,
       teleports: this.teleportCount,
       neutralsNear: this.world.units.filter((u) => u.role === 'neutral' && (u.x - c.x) ** 2 + (u.y - c.y) ** 2 < 330 * 330).length,
       weapon: p.weaponOverride,
@@ -604,7 +607,7 @@ export class GameSession {
         case 'denied':
           if (e.player === me) {
             sfx?.play('denied');
-            hud?.toast(e.reason === 'energy' ? t('lowEnergy') : e.reason === 'target' ? t('noTarget') : t('cooldown'), now);
+            hud?.toast(e.reason === 'energy' ? t('lowEnergy') : e.reason === 'target' ? t('noTarget') : e.reason === 'charge' ? t('megaCharging') : t('cooldown'), now);
           }
           break;
         case 'defense': {
@@ -683,6 +686,26 @@ export class GameSession {
           if (e.player === me) {
             sfx?.play('shootEmp');
             if (e.n > 0) hud?.toast(`${t('empHit')} ×${e.n}`, now);
+          }
+          break;
+        case 'megaPulse': {
+          const col = r.color(e.player);
+          fx.ring(e.x, e.y, '#FFC93C', 14, e.r, 0.6, 8);
+          fx.ring(e.x, e.y, col, 8, e.r * 0.8, 0.45, 4);
+          fx.ring(e.x, e.y, '#FFFFFF', 4, e.r * 0.45, 0.3, 3);
+          if (!fx.reduced) for (let k = 0; k < 18; k++) fx.flash(e.x, e.y, (k / 18) * Math.PI * 2, '#FFC93C', 3);
+          fx.addShake(e.player === me ? 12 : 5);
+          if (e.player === me) {
+            sfx?.play('mega');
+            if (e.n > 0) hud?.toast(`${t('megaHit')} ×${e.n}`, now);
+            this.haptic(60);
+          }
+          break;
+        }
+        case 'megaReady':
+          if (e.player === me) {
+            sfx?.play('megaReady');
+            hud?.toast(t('megaReady'), now);
           }
           break;
         case 'weaponPickup':

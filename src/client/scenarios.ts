@@ -99,6 +99,31 @@ export function applyScenario(w: World, name: string | null): void {
       w.nextCrateTick = w.nextCapsuleTick = w.tick + secToTicks(300);
       break;
     }
+    case 'showcase': {
+      // Trailer / cover shot: a big army in the city centre, rivals closing in, loot around.
+      put(1800, 1300); // map centre: the camera is not clamped by an edge
+      p.megaCharge = CONFIG.mega.max - 1;
+      const cls = ['worker', 'soldier', 'guardian', 'hacker', 'medic'] as const;
+      for (let i = 0; i < 34; i++) w.addFollower(p, w.createUnit(cls[i % cls.length]!, 1720 + (i % 8) * 22, 1350 + Math.floor(i / 8) * 22));
+      for (let k = 1; k < Math.min(3, w.players.length); k++) {
+        const q = w.players[k]!;
+        const cq = w.core(q);
+        cq.x = cq.px = 1800 + (k === 1 ? 330 : -330);
+        cq.y = cq.py = 1280;
+        for (let i = 0; i < 18; i++) w.addFollower(q, w.createUnit(cls[(i + k) % cls.length]!, cq.x + (i % 6) * 20 - 50, cq.y + Math.floor(i / 6) * 22 - 20));
+      }
+      w.pickups.push({ id: ++w.pickupSeq, kind: 'crate', rarity: 3, x: 1800, y: 1120, expireTick: w.tick + secToTicks(120) });
+      w.pickups.push({ id: ++w.pickupSeq, kind: 'crate', rarity: 2, x: 1660, y: 1480, expireTick: w.tick + secToTicks(120) });
+      w.handleEvolution();
+      break;
+    }
+    case 'mega': {
+      // Full MEGA PULSE gauge, a pack of enemy robots right next to the commander.
+      put(1800, 450);
+      p.megaCharge = CONFIG.mega.max;
+      for (let i = 0; i < 10; i++) w.addFollower(enemy, w.createUnit('soldier', 1880 + (i % 5) * 16, 420 + Math.floor(i / 5) * 40));
+      break;
+    }
   }
   w.rebuildGrid();
 }

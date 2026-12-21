@@ -18,6 +18,7 @@ import { NEUTRAL, type PersonalityKind, type Player, type PlayerInput, type Unit
 import type { World } from '../sim/world.ts';
 import type { AIProfile } from './difficulty.ts';
 import { buffActive } from '../sim/chaos.ts';
+import { megaFull } from '../sim/mega.ts';
 
 /**
  * Early protection (easier levels): a human seat is not attacked during the
@@ -289,6 +290,18 @@ export function computeAIInput(w: World, p: Player, m: AIMemory): PlayerInput {
   out.hack = m.wantHack || p.hackTarget >= 0;
   out.shield = m.wantShield;
   out.dash = m.wantDash;
+  // MEGA PULSE: released when enough enemies are packed around (easier levels wait for bigger crowds).
+  if (megaFull(p) && w.tick % 6 === p.id % 6 && !w.isStunned(c)) {
+    let n = 0;
+    let cmd = false;
+    w.grid.query(c.x, c.y, CONFIG.mega.radius * 0.8, (u) => {
+      if (!u.active || u.role === 'dead' || u.owner === NEUTRAL || u.owner === p.id || !w.players[u.owner] || isProtected(w, p, u.owner, P)) return;
+      n++;
+      if (u.role === 'commander') cmd = true;
+    });
+    const need = P.fightMult < 0.5 ? 6 : 3;
+    if ((n >= need || (cmd && n >= 2 && P.fightMult >= 0.5)) && m.rng.chance(Math.min(1, 0.3 + P.fightMult * 0.5))) out.mega = true;
+  }
   m.wantShield = false;
   m.wantDash = false;
   m.wantHack = false;

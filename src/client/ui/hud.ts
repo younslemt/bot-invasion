@@ -29,6 +29,7 @@ export class Hud {
   readonly hackBtn: HTMLButtonElement;
   readonly shieldBtn: HTMLButtonElement;
   readonly dashBtn: HTMLButtonElement;
+  readonly megaBtn: HTMLButtonElement;
   private readonly tierEl: HTMLDivElement;
   private readonly hpFill: HTMLDivElement;
   private readonly enFill: HTMLDivElement;
@@ -102,7 +103,9 @@ export class Hud {
     this.hackBtn = btn('ab-hack', '⌁', t('hack'), CONFIG.hack.cost);
     this.shieldBtn = btn('ab-shield', '⬡', t('shield'), CONFIG.shield.cost);
     this.dashBtn = btn('ab-dash', '»', t('dash'), CONFIG.dash.cost);
-    ab.append(this.dashBtn, this.shieldBtn, this.hackBtn, this.fireBtn);
+    this.megaBtn = el('button', 'ab ab-mega', `<div class="cd"></div><span class="glyph">✺</span><span class="name">MEGA</span>`);
+    this.megaBtn.setAttribute('aria-label', 'MEGA PULSE');
+    ab.append(this.megaBtn, this.dashBtn, this.shieldBtn, this.hackBtn, this.fireBtn);
 
     this.center = el('div', 'center-msg');
     this.toastEl = el('div', 'toast');
@@ -269,6 +272,13 @@ export class Hud {
     ab(this.hackBtn, p.hackReadyAt, CONFIG.hack.cooldownSec, CONFIG.hack.cost, 0, 'hack', p.hackTarget >= 0);
     ab(this.shieldBtn, p.shieldReadyAt, CONFIG.shield.cooldownSec, CONFIG.shield.cost, p.shieldUntil, 'shield');
     ab(this.dashBtn, p.dashReadyAt, CONFIG.dash.cooldownSec, CONFIG.dash.cost, p.dashUntil, 'dash');
+    // MEGA PULSE: the dark wedge shrinks as the charge fills; glows when ready.
+    const mf = Math.min(1, p.megaCharge / CONFIG.mega.max);
+    this.set('mega', `${Math.round(mf * 40)}|${p.alive}`, () => {
+      (this.megaBtn.firstElementChild as HTMLElement).style.setProperty('--p', String(1 - mf));
+      this.megaBtn.classList.toggle('ready', mf >= 1);
+      this.megaBtn.disabled = !p.alive;
+    });
     // The HACK button glows when a robot can be stolen right now.
     this.set('hackTarget', String(r.hackTargetAvailable), () => this.hackBtn.classList.toggle('target', r.hackTargetAvailable));
 

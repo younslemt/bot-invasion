@@ -18,6 +18,7 @@ import { LabScreen } from '../lab.ts';
 import { DIFFICULTIES, isDifficulty, nextDifficulty, PUBLIC_DIFFICULTY } from '../../ai/difficulty.ts';
 import type { Difficulty } from '../../shared/types.ts';
 import { caption, downloadClip, hostDownloads, recordClip, scanHighlights, shareClip, type ClipResult } from '../clip.ts';
+import { gameplayStart, gameplayStop, isPortal } from '../portal.ts';
 
 type ScreenName = 'splash' | 'menu' | 'matchmaking' | 'game' | 'results' | 'collection' | 'profile' | 'settings' | 'online' | 'lobby' | 'daily' | 'lab';
 
@@ -105,6 +106,9 @@ export class App {
     });
     this.hud.pauseBtn.addEventListener('click', () => this.openPause());
     root.addEventListener('pointerdown', () => this.sfx.unlock(), { capture: true });
+    // iOS: audio may only resume inside touchend/click after the app was backgrounded.
+    root.addEventListener('touchend', () => this.sfx.unlock(), { capture: true, passive: true });
+    root.addEventListener('click', () => this.sfx.unlock(), { capture: true });
     window.addEventListener('keydown', () => this.sfx.unlock(), { capture: true });
     this.root.classList.toggle('reduced', this.settings.reducedFx);
     (window as unknown as { __APP?: App }).__APP = this;
@@ -118,7 +122,7 @@ export class App {
     this.startDemo();
     analytics.track('app_open', { via: this.params.get('join') ? 'invite' : 'direct' });
     const join = this.params.get('join');
-    if (join && /^[A-Za-z0-9]{4}$/.test(join)) {
+    if (!isPortal && join && /^[A-Za-z0-9]{4}$/.test(join)) {
       analytics.track('invite_open', { code: join.toUpperCase() });
       this.goMenu();
       this.showOnline();
@@ -239,6 +243,7 @@ export class App {
   }
 
   goMenu(): void {
+    gameplayStop();
     if (this.session) {
       this.session.stop();
       this.session = null;
@@ -264,7 +269,7 @@ export class App {
            <p class="diff-desc">${t(`diffd_${this.settings.difficulty}` as StringKey)}</p>
            <div class="btn-row">
              <button class="play-btn" data-go="play">${t('play')}</button>
-             <button class="online-btn" data-go="online">${t('online')}</button>
+             ${isPortal ? '' : `<button class="online-btn" data-go="online">${t('online')}</button>`}
            </div>
            <div class="extra-row">
              <button class="daily-btn" data-go="daily" title="${t(`obj_${dailyChallenge(todayUtc()).objective}` as StringKey)}">📅 ${t('daily')}</button>
@@ -373,11 +378,13 @@ export class App {
       onPauseRequest: () => (this.session?.paused ? this.closePause() : this.openPause()),
     });
     this.session.start();
+    gameplayStart();
   }
 
   private openPause(): void {
     if (!this.session || this.current !== 'game') return;
     this.session.setPaused(true);
+    gameplayStop();
     const onlineNote = this.net && this.current === 'game' && this.session?.online ? `<p class="notice">${t('menuOnline')}</p>` : '';
     this.pauseEl.innerHTML = `<div class="panel"><h2>${t('paused')}</h2>${onlineNote}
       <button class="play-btn" data-p="resume">${t('resume')}</button>
@@ -391,9 +398,11 @@ export class App {
   private closePause(): void {
     this.pauseEl.classList.add('hidden');
     this.session?.setPaused(false);
+    if (this.session) gameplayStart();
   }
 
   private showResults(r: MatchResult): void {
+    gameplayStop();
     this.lastWasOnline = !!this.session?.online;
     const myId = this.session?.playerId ?? 0;
     this.lastReplay = r.replay ?? null;
@@ -433,7 +442,7 @@ export class App {
       } catch {
         /* private mode */
       }
-      dailyHtml = `<div class="daily-res"><span>📅 ${t('dailyScore')} · ${t(`obj_${daily.objective}` as StringKey)}</span><b>${dailyPts}</b><em>${t('dailyBest')} : ${best}</em><button class="sec-btn" data-go="dshare">🔗 ${t('dailyShare')}</button></div>`;
+      dailyHtml = `<div class="daily-res"><span>📅 ${t('dailyScore')} · ${t(`obj_${daily.objective}` as StringKey)}</span><b>${dailyPts}</b><em>${t('dailyBest')} : ${best}</em>${isPortal ? '' : `<button class="sec-btn" data-go="dshare">🔗 ${t('dailyShare')}</button>`}</div>`;
     }
     const cols = this.colors();
     const ord = getLang() === 'fr' ? (r.localRank === 1 ? 're' : 'e') : (['st', 'nd', 'rd'][r.localRank - 1] ?? 'th');
@@ -955,8 +964,8 @@ export class App {
         analytics.track('replay_generated', { kind: h.kind, video: clip.video });
         status.textContent = clip.video ? `${t('clipReady')} · ${(clip.blob.size / 1e6).toFixed(1)} MB` : t('noRecorder');
         const acts = box.querySelector<HTMLElement>('.mo-acts')!;
-        acts.innerHTML = `<button class="play-btn" data-c="share">📲 ${t('shareClip')}</button><button class="sec-btn" data-c="dl">⬇ ${t('saveClip')}</button>`;
-        acts.querySelector('[data-c="share"]')!.addEventListener('click', async () => {
+        acts.innerHTML = `${isPortal ? '' : `<button class="play-btn" data-c="share">📲 ${t('shareClip')}</button>`}<button class="sec-btn" data-c="dl">⬇ ${t('saveClip')}</button>`;
+        acts.querySelector('[data-c="share"]')?.addEventListener('click', async () => {
           const res = await shareClip(clip, `${caption(h)} — BOT INVASION. ${t('clipCta')}`, `${location.origin}${location.pathname}`);
           if (res !== 'cancelled') analytics.track('replay_shared', { channel: res });
         });

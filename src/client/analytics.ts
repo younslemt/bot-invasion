@@ -11,6 +11,7 @@
  * Only the game server's own /a endpoint is used; no third party.
  */
 import type { AnalyticsEvent, AnalyticsName } from '../shared/analytics.ts';
+import { isPortal } from './portal.ts';
 
 export type Consent = 'unset' | 'yes' | 'no';
 const CONSENT_KEY = 'botinvasion.consent';
@@ -50,7 +51,7 @@ class Analytics {
     const c = read(CONSENT_KEY);
     this.consent = c === 'yes' || c === 'no' ? c : 'unset';
     if (this.consent === 'yes') this.install = read(ID_KEY) ?? this.newId();
-    if ((location.protocol === 'http:' || location.protocol === 'https:') && !/claude\.ai|claudeusercontent/.test(location.host)) this.endpoint = `${location.origin}/a`;
+    if (!isPortal && (location.protocol === 'http:' || location.protocol === 'https:') && !/claude\.ai|claudeusercontent/.test(location.host)) this.endpoint = `${location.origin}/a`;
     setInterval(() => this.flush(), 15000);
     addEventListener('pagehide', () => this.flush());
   }

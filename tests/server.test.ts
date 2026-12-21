@@ -66,7 +66,7 @@ test('protocol: strict message validation', () => {
   assert.equal(parseClientMsg('[]'), null);
   assert.equal(parseClientMsg('{"t":"nope"}'), null);
   assert.equal(parseClientMsg('{"t":"i","s":1,"mx":"x","my":0,"ax":0,"ay":0,"b":0}'), null);
-  assert.equal(parseClientMsg('{"t":"i","s":1,"mx":0,"my":0,"ax":0,"ay":0,"b":99}'), null);
+  assert.equal(parseClientMsg('{"t":"i","s":1,"mx":0,"my":0,"ax":0,"ay":0,"b":130}'), null);
   assert.equal(parseClientMsg('{"t":"join","code":"<script>"}'), null);
   const m = parseClientMsg('{"t":"i","s":3,"mx":50,"my":0,"ax":0,"ay":-1,"b":3}');
   assert.deepEqual(m, { t: 'i', s: 3, mx: 1, my: 0, ax: 0, ay: -1, b: 3 });

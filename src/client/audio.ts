@@ -30,7 +30,9 @@ export type SfxName =
   | 'kill'
   | 'go'
   | 'beep'
-  | 'pickup';
+  | 'pickup'
+  | 'mega'
+  | 'megaReady';
 
 const GAP: Partial<Record<SfxName, number>> = { shoot: 70, hit: 45, recruit: 40, explosion: 60, destroyed: 50 };
 
@@ -46,7 +48,7 @@ export class Sfx {
 
   unlock(): void {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') void this.ctx.resume();
+      if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => undefined);
       return;
     }
     try {
@@ -205,6 +207,14 @@ export class Sfx {
         break;
       case 'pickup':
         [700, 1050, 1400].forEach((f, i) => this.tone(f, 0.08, 'sine', 0.06 * v, undefined, i * 0.05));
+        break;
+      case 'mega':
+        this.noise(0.9, 0.22 * v, 900);
+        this.tone(90, 0.8, 'sawtooth', 0.12 * v, 30);
+        this.tone(440, 0.35, 'square', 0.05 * v, 1760);
+        break;
+      case 'megaReady':
+        [523, 784, 1047, 1568].forEach((f, i) => this.tone(f, 0.12, 'triangle', 0.06 * v, undefined, i * 0.06));
         break;
     }
   }

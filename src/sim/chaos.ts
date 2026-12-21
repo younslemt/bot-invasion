@@ -20,6 +20,7 @@ import { dist2 } from '../shared/math.ts';
 import { BUFFS, NEUTRAL, type BuffId, type Pickup, type PickupKind, type Player, type Portal } from '../shared/types.ts';
 import type { World } from './world.ts';
 import { cancelHack } from './hacking.ts';
+import { addMega } from './mega.ts';
 
 const C = (): typeof CONFIG.chaos => CONFIG.chaos;
 
@@ -235,6 +236,7 @@ function collect(w: World, pk: Pickup, p: Player): void {
     reward = 'emp';
   }
   p.stats.pickups++;
+  addMega(w, p, CONFIG.mega.perPickup);
   w.events.push({ t: 'pickup', player: p.id, kind: pk.kind, rarity: pk.rarity, reward, x: pk.x, y: pk.y });
 }
 

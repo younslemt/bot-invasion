@@ -16,6 +16,7 @@ import { NEUTRAL, type Player, type Unit } from '../shared/types.ts';
 import { buffActive } from './chaos.ts';
 import type { World } from './world.ts';
 import { DIFFICULTY_PROFILES } from '../ai/difficulty.ts';
+import { addMega } from './mega.ts';
 
 export function stepHacking(w: World): void {
   for (const p of w.players) {
@@ -164,6 +165,7 @@ function completeHack(w: World, p: Player, t: Unit): void {
     p.stats.stolen++;
   } else chain = convert(w, t, p);
   w.events.push({ t: 'hackSuccess', player: p.id, target: t.id, from, chain, x: t.x, y: t.y });
+  addMega(w, p, CONFIG.mega.perHack);
   p.hackTarget = -1;
   p.hackProgress = 0;
   p.hackReadyAt = w.tick + secToTicks(CONFIG.hack.cooldownSec);

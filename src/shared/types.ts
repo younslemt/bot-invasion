@@ -72,6 +72,8 @@ export interface PlayerInput {
   hack: boolean;
   shield: boolean;
   dash: boolean;
+  /** MEGA PULSE (rising edge; needs a full charge). */
+  mega?: boolean;
   /** Optional soft aim assist (same rule for every human who enables it). */
   assist?: boolean;
   /** Mobile FIRE button without a drag: the server aims at the best visible enemy in range. */
@@ -94,6 +96,8 @@ export interface PlayerStats {
   damageDealt: number;
   /** Crates, capsules and EMP pickups collected. */
   pickups: number;
+  /** MEGA PULSE activations. */
+  megaPulses: number;
 }
 
 export type PersonalityKind = 'aggressive' | 'opportunist' | 'expansionist' | 'defender' | 'hacker';
@@ -130,6 +134,9 @@ export interface Player {
   prevHack: boolean;
   prevShield: boolean;
   prevDash: boolean;
+  /** MEGA PULSE charge, 0..CONFIG.mega.max. */
+  megaCharge: number;
+  prevMega: boolean;
   /** Last aim angle (kept when the stick is released). */
   aimAngle: number;
   lastAimTick: number;
@@ -260,7 +267,7 @@ export type GameEvent =
   | { t: 'drop'; unit: number; from: number }
   | { t: 'shield'; player: number }
   | { t: 'dash'; player: number }
-  | { t: 'denied'; player: number; what: 'hack' | 'shield' | 'dash'; reason: 'energy' | 'cooldown' | 'target' }
+  | { t: 'denied'; player: number; what: 'hack' | 'shield' | 'dash' | 'mega'; reason: 'energy' | 'cooldown' | 'target' | 'charge' | 'stunned' }
   | { t: 'defense'; player: number }
   | { t: 'evolve'; player: number; tier: number; up: boolean }
   | { t: 'capture'; player: number; building: number }
@@ -275,6 +282,8 @@ export type GameEvent =
   | { t: 'pickup'; player: number; kind: PickupKind; rarity: number; reward: string; x: number; y: number }
   | { t: 'teleport'; player: number; x: number; y: number; tx: number; ty: number; units: number }
   | { t: 'emp'; player: number; x: number; y: number; r: number; n: number }
+  | { t: 'megaPulse'; player: number; x: number; y: number; r: number; n: number }
+  | { t: 'megaReady'; player: number }
   | { t: 'phase'; phase: MatchPhase }
   | { t: 'finalAssault' }
   | { t: 'overload' }

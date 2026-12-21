@@ -2,6 +2,16 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · versions [SemVer](https://semver.org/lang/fr/).
 
+## [0.5.0-beta] — 2026-12-21 — MEGA PULSE, version portail, kit de soumission
+### Ajouté
+- MEGA PULSE : attaque spéciale qui se charge en combattant, en piratant et en ramassant des objets (environ 3 par partie, première vers 1 min). Onde de choc autour du commandant : dégâts, recul et paralysie des robots ennemis (les ouvriers survivent, prêts à être piratés). Bloquée par les boucliers, respecte la protection de départ. Bouton MEGA sur mobile, touche E ou R sur ordinateur. Les IA l'utilisent selon leur niveau.
+- Version portail (`npm run build:portal`) : CrazyGames (SDK v3, événements gameplay start/stop) et itch.io ; sans service worker, sans statistiques, sans mode en ligne ni lien vers un autre site ; anglais par défaut.
+- Kit de soumission (`node scripts/kit.mjs`) : couvertures 1920x1080, 800x1200, 800x800, vidéos d'aperçu paysage et portrait, captures, textes, e-mail de licence.
+- Tests : `tests/mega.test.ts`, `npm run e2e:portal` (14 vérifications, dont la taille mobile CrazyGames 800x450).
+### Modifié
+- Son relancé au toucher et au clic (iPhone, après mise en arrière-plan).
+- Entrées réseau : bit MEGA (64) ; validation serveur jusqu'à 127 ; charge MEGA dans les instantanés (rétrocompatible).
+
 ## [0.4.4-beta] — 2026-12-04 — premier niveau plus facile
 ### Modifié
 - RECRUE (niveau par défaut de la première partie) nettement plus facile : bots plus lents à réagir, visée moins précise, moins agressifs, piratent moins, ne ciblent presque pas le joueur, protection de départ 45 s (au lieu de 30), 14 robots neutres près du joueur (au lieu de 10).

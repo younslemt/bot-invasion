@@ -1,3 +1,4 @@
+import { isPortal } from './portal.ts';
 /**
  * Progressive Web App glue: service worker registration (only when the page
  * is served by the game server), update detection, install prompt.
@@ -18,6 +19,7 @@ let deferred: InstallPromptEvent | null = null;
 const listeners = new Set<() => void>();
 
 export function servedByGameServer(): boolean {
+  if (isPortal) return false;
   return (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1') && !/claude\.ai|claudeusercontent/.test(location.host);
 }
 

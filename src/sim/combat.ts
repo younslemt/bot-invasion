@@ -12,6 +12,7 @@ import { interruptHack, cancelHack } from './hacking.ts';
 import { onCommanderKilled } from './events.ts';
 import { buffActive } from './chaos.ts';
 import { DIFFICULTY_PROFILES } from '../ai/difficulty.ts';
+import { addMega } from './mega.ts';
 
 export function stepCombat(w: World): void {
   commanderFire(w);
@@ -260,7 +261,10 @@ export function damageUnit(w: World, t: Unit, amount: number, by: number): boole
   const dmg = amount * (1 - Math.min(0.8, red));
   t.hp -= dmg;
   t.lastHitTick = w.tick;
-  if (by >= 0) w.players[by]!.stats.damageDealt += dmg;
+  if (by >= 0) {
+    w.players[by]!.stats.damageDealt += dmg;
+    addMega(w, w.players[by]!, dmg * CONFIG.mega.perDamage);
+  }
   if (t.role === 'commander') {
     op.lastDamageTick = w.tick;
     op.lastDamagedBy = by;
